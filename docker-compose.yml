@@ -1,9 +1,11 @@
-name: sponsorhub
+# Compose project name. Keep the default unless you need to run a second,
+# isolated copy of the stack (e.g. for testing): set SPONSORHUB_COMPOSE_PROJECT.
+name: ${SPONSORHUB_COMPOSE_PROJECT:-sponsorhub}
 
 services:
   db:
     image: postgres:17-alpine
-    container_name: sponsorhub-db
+    container_name: ${SPONSORHUB_DB_CONTAINER:-sponsorhub-db}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-sponsorhub}
@@ -13,9 +15,9 @@ services:
       # Host 5433 -> container 5432. Exposed for the hybrid dev workflow
       # (local `npm run dev` / Prisma CLI connecting to the Dockerized DB).
       # The app itself reaches PostgreSQL over the internal compose network.
-      - "5433:5432"
+      - "${SPONSORHUB_DB_PORT:-5433}:5432"
     volumes:
-      - sponsorhub_pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sponsorhub} -d ${POSTGRES_DB:-sponsorhub}"]
       interval: 5s
@@ -23,21 +25,23 @@ services:
       retries: 10
 
   app:
-    image: sponsorhub-app
+    image: ${SPONSORHUB_APP_IMAGE:-sponsorhub-app}
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: sponsorhub-app
+    container_name: ${SPONSORHUB_APP_CONTAINER:-sponsorhub-app}
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-sponsorhub}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sponsorhub}?schema=public
       NODE_ENV: production
     ports:
-      - "3001:3000"
+      - "${SPONSORHUB_APP_PORT:-3001}:3000"
     depends_on:
       db:
         condition: service_healthy
 
 volumes:
-  sponsorhub_pgdata:
-    name: sponsorhub_pgdata
+  pgdata:
+    # Fixed volume name (instead of project-prefixed) so data survives compose
+    # project renames. Override with SPONSORHUB_VOLUME for isolated copies.
+    name: ${SPONSORHUB_VOLUME:-sponsorhub_pgdata}

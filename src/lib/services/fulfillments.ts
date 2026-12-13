@@ -100,17 +100,33 @@ export async function getFulfillmentDetail(id: string): Promise<DeliveryRecordSu
 
 export async function createFulfillment(input: FulfillmentCreateInput): Promise<DeliveryRecordSummary> {
   const created = await prisma.$transaction(async (tx) => {
-    // 1. Lock the benefit row (parameterized query).
+    // 0. Resolve the benefit (plain read; ids are immutable).
+    const existing = await tx.benefit.findUnique({
+      where: { id: input.benefitId },
+      select: { id: true, agreementId: true },
+    });
+    if (!existing) throw ApiError.notFound("Benefit not found");
+
+    // 1. Lock the agreement row FIRST (consistent lock order: Agreement, then
+    //    Benefit). This serializes the status check below against concurrent
+    //    agreement status changes, so a delivery can never land on an
+    //    agreement that is (or is becoming) DRAFT/CANCELLED.
+    await tx.$queryRaw`
+      SELECT "id" FROM "Agreement" WHERE "id" = ${existing.agreementId} FOR UPDATE
+    `;
+
+    // 2. Lock the benefit row (parameterized query) to serialize capacity
+    //    accounting against concurrent fulfillment/commitment mutations.
     const benefit = await lockBenefit(tx, input.benefitId);
 
-    // 2. Status rule: no new deliveries for draft or cancelled agreements.
+    // 3. Status rule (re-read under the agreement lock): no new deliveries
+    //    for draft or cancelled agreements.
     if (benefit.agreement.status === "DRAFT" || benefit.agreement.status === "CANCELLED") {
       throw ApiError.conflict(
         `Cannot record deliveries for a ${benefit.agreement.status.toLowerCase()} agreement. Activate the agreement first.`
       );
     }
-
-    // 3. Read current totals and validate the proposed delivery.
+    // 4. Read current totals and validate the proposed delivery.
     const delivered = await sumDelivered(tx, benefit.id);
     const resulting = delivered + input.deliveredUnits;
     if (resulting > benefit.committedUnits) {
@@ -120,7 +136,7 @@ export async function createFulfillment(input: FulfillmentCreateInput): Promise<
       );
     }
 
-    // 4. Insert only when valid.
+    // 5. Insert only when valid.
     return tx.fulfillment.create({
       data: {
         benefitId: input.benefitId,

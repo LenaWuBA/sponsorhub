@@ -124,28 +124,46 @@ export async function createBenefit(
   agreementId: string,
   input: BenefitCreateInput
 ): Promise<BenefitProgress> {
-  const agreement = await prisma.agreement.findUnique({ where: { id: agreementId } });
-  if (!agreement) throw ApiError.notFound("Agreement not found for the provided agreementId");
+  // Transaction + agreement row lock: the due-date-vs-period validation and
+  // the insert are serialized against concurrent agreement date changes, so
+  // a benefit can never end up outside the (new) agreement period.
+  const benefit = await prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "Agreement" WHERE "id" = ${agreementId} FOR UPDATE
+    `;
+    if (locked.length === 0) throw ApiError.notFound("Agreement not found for the provided agreementId");
 
-  requireAgreementPeriod({ dueDate: input.dueDate }, agreement);
+    const agreement = await tx.agreement.findUniqueOrThrow({ where: { id: agreementId } });
+    requireAgreementPeriod({ dueDate: input.dueDate }, agreement);
 
-  const benefit = await prisma.benefit.create({
-    data: {
-      agreementId,
-      name: input.name,
-      category: input.category,
-      unitType: input.unitType,
-      committedUnits: input.committedUnits,
-      dueDate: toDate(input.dueDate),
-    },
+    return tx.benefit.create({
+      data: {
+        agreementId,
+        name: input.name,
+        category: input.category,
+        unitType: input.unitType,
+        committedUnits: input.committedUnits,
+        dueDate: toDate(input.dueDate),
+      },
+    });
   });
   return buildBenefitProgress(benefit, 0);
 }
 
 export async function updateBenefit(id: string, input: BenefitUpdateInput): Promise<BenefitDetail> {
-  // Transaction + row lock keeps commitment changes safe against concurrent
-  // fulfillment inserts and guarantees the new commitment covers delivered units.
+  // Transaction + consistent lock order (Agreement row, then Benefit row):
+  //  - the benefit lock keeps commitment changes safe against concurrent
+  //    fulfillment inserts and guarantees the new commitment covers delivered units;
+  //  - the agreement lock serializes due-date validation against concurrent
+  //    agreement date changes, so a due date can never silently end up
+  //    outside the (new) agreement period.
   const result = await prisma.$transaction(async (tx) => {
+    const existing = await tx.benefit.findUnique({ where: { id }, select: { id: true, agreementId: true } });
+    if (!existing) throw ApiError.notFound("Benefit not found");
+
+    await tx.$queryRaw`
+      SELECT "id" FROM "Agreement" WHERE "id" = ${existing.agreementId} FOR UPDATE
+    `;
     const locked = await tx.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "Benefit" WHERE "id" = ${id} FOR UPDATE
     `;

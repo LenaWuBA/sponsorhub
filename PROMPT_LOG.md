@@ -1712,3 +1712,158 @@ initial payload; all filtering/search now client-side):
   suites cover the service layer; the new logic is browser interaction
   (fetch/abort/state) that would require a browser test harness we
   deliberately did not introduce.
+
+---
+
+## Phase 6+7 - Final testing, documentation, and release preparation (2026-12-13)
+
+**Prompt (summary of directive):** Execute the combined final phase under
+feature freeze: baseline and inventory; HTTP-level integration tests in an
+isolated environment; business-rule and concurrency review; dashboard accuracy
+and freshness verification; frontend regression review; end-to-end workflow
+verification; Docker persistence test; migration and seed verification;
+fresh-environment reproducibility; dependency and security review; full README;
+architecture and ERD diagrams; PROMPT_LOG review and entry; release readiness
+audit; walkthrough preparation; final verification suite; and a detailed final
+report. Constraints: no new features, no architecture changes, never touch the
+portfolio-website resources, never push to GitHub, never run destructive
+commands against the normal `sponsorhub` database, preserve user-created
+records, report only actually executed verifications, stop after the report for
+final release review.
+
+### Actions taken (all implemented)
+
+- Fixed a genuine concurrency race found during the review: `createFulfillment`
+  previously checked the agreement status without locking the agreement row.
+  All mutating transactions now lock rows in one consistent order
+  (Agreement row first, then Benefit row) in
+  `src/lib/services/{fulfillments,benefits,agreements}.ts`.
+- Added the agreement date-change rule: changing `startDate`/`endDate` is
+  rejected with 409 when any existing benefit due date would fall outside the
+  new period (`updateAgreement`).
+- Added 4 service-level regression tests for these races
+  (`tests/concurrency.test.ts`).
+- Built an HTTP integration harness (`vitest.config.ts` INTEGRATION mode,
+  `tests/integration/global-setup.ts`, `tests/integration/http.test.ts`,
+  `scripts/run-integration-tests.mjs`, `npm run test:http`): a production
+  build served on port 3100 against the isolated `sponsorhub_test` database,
+  covering validation, CRUD, business rules, restricted deletion, dashboard
+  filtering/freshness, and end-to-end Workflows A and B.
+- Parameterized `docker-compose.yml` with `SPONSORHUB_*` environment variables
+  (defaults unchanged) to allow isolated stack copies.
+- Rewrote `README.md` (setup, migrations vs seeding vs reset, testing,
+  architecture, API, business rules, security scope, troubleshooting) and added
+  `docs/architecture.md` and `docs/data-model.md` with Mermaid diagrams
+  matching the actual schema.
+
+### Verification (actually executed)
+
+- Baseline: commit `76dd5fb`, clean tree, containers healthy, dataset
+  10/20/100/155 unchanged.
+- `npm test`: PASS - 55/55 (51 prior + 4 new concurrency regressions).
+- `npm run test:http`: PASS - 20/20 HTTP integration tests (final run after
+  fixes; the run rebuilds the production bundle first).
+- `npx tsc --noEmit` and `npm run lint`: PASS (0 errors).
+- Concurrency: two new business rules verified by both service tests and HTTP
+  tests (cancellation vs delivery race; date-change stranding 409).
+- Dashboard accuracy: every KPI, chart aggregate, and action-required count
+  re-computed with independent SQL against the normal database and matched
+  exactly (6 active sponsors, 6 active agreements, $353,500.00 committed,
+  447 committed units, 335 delivered units, rate 0.7494, benefit status
+  6/16/48, overdue 22, expiring-within-60-days 4). Freshness after mutations
+  verified by the integration suite (dashboard reflects a new delivery
+  immediately).
+- Migration and seed verification (scratch database `sponsorhub_verify`, then
+  dropped): `prisma migrate deploy` from scratch applies cleanly; seeding
+  twice is idempotent (counts stay 10/20/100/155); a manually inserted marker
+  row survives both `migrate deploy` and `db seed` (non-destructive as
+  documented).
+- Fresh-environment reproducibility: cloned the local repository into a temp
+  directory, applied the working-tree changes on top (release-candidate state),
+  created `.env` from `.env.example`, and ran `docker compose up -d --build`
+  with fully isolated names/ports/volume (containers `freshenv-app`/
+  `freshenv-db`, ports 3101/5434, volume `freshenv-pgdata`). Health OK, seed
+  produced exactly 10/20/100/155, dashboard KPIs identical. Persistence test
+  in the same isolated stack: `docker compose down` (no `-v`) then `up` -
+  all data survived. Isolated containers, volume, and temp clone removed
+  afterwards; the normal stack and portfolio containers were never touched.
+- Security review: `npm audit --omit=dev` reports 0 vulnerabilities in the
+  production dependency tree; all 7 reported advisories (1 moderate, 4 high,
+  2 critical) are in dev/test tooling (Vitest ecosystem) and their fixes
+  require major version upgrades, which are out of scope under feature
+  freeze. No secrets tracked (only `.env.example` placeholders); all raw SQL
+  is parameterized Prisma tagged templates; the no-auth localhost educational
+  scope is documented in the README.
+- Normal database preserved throughout: 10/20/100/155 with deterministic ids.
+- PROMPT_LOG reviewed: clean UTF-8, no mojibake.
+
+### Remaining limitations / not yet verified
+
+- No interactive browser testing was performed in this phase. Page smoke
+  checks are HTTP-level only; the earlier phases' manual browser checks and
+  the user's own browser confirmation of the client-filter behavior remain
+  the basis for frontend confidence.
+- Automated browser (E2E UI) tests do not exist; workflows are verified at
+  the HTTP level.
+- No LICENSE file exists in the repository (deliberately not added during
+  feature freeze; the project owner should decide).
+- The final release commit has not been created yet; it is proposed in the
+  release-readiness report and awaits user approval.
+---
+
+## Final release preparation (2026-12-13)
+
+**Request:** After approving the Phase 6+7 report, the project owner requested
+the final release preparation: set the repository-local Git identity to
+**Lena Wu <ywu19@scu.edu>** (no global changes, no history rewrites), add the
+standard MIT License (Copyright (c) 2026 Lena Wu) with a README license
+section, perform a final documentation review, confirm the actual scope of the
+seven development-dependency advisories inside the final Docker runtime image,
+scan tracked files and Git history for credentials/private data, record this
+request in PROMPT_LOG, create the local release commit, then run a
+clean-checkout verification of the committed repository with fully isolated
+Docker resources, and finish with a final application verification. No remote
+repository, no push, no submission yet.
+
+### Actions and results (all executed)
+
+- Git identity set repo-local: `Lena Wu <ywu19@scu.edu>` (global config
+  untouched; no history rewritten).
+- `LICENSE`: standard MIT text, Copyright (c) 2026 Lena Wu. README gained a
+  License section linking to it.
+- Documentation review: all documented API endpoints exist as implemented
+  (10 route groups); all documented npm scripts exist; Mermaid diagrams
+  (README flowchart, docs/architecture.md flowchart, docs/data-model.md
+  erDiagram) all pass `mermaid.parse()` with mermaid 11; the ERD matches
+  `prisma/schema.prisma` field by field; UTF-8 validation of README.md,
+  docs/architecture.md, docs/data-model.md, PROMPT_LOG.md: all valid UTF-8,
+  zero U+FFFD replacement characters, no BOM.
+- Test-infrastructure hardening for reproducibility: the test harness no
+  longer hardcodes the local development database password;
+  `tests/test-db-url.ts` resolves it from `POSTGRES_PASSWORD` or the local
+  `.env` (documented local default as final fallback). Both suites re-verified
+  after the change (55/55 and 20/20).
+- Docker runtime dependency findings (from inspection of the running final
+  image, not just npm metadata): the image is a single-stage build, so dev
+  tooling IS present in `node_modules`. All seven advisories are in the
+  Vitest ecosystem (`vitest`, `@vitest/mocker`, `tinypool`) or in the Prisma
+  CLI toolchain via `@prisma/config` (`deepmerge-ts`, `effect`). The Vitest
+  packages are never executed during application runtime or migration.
+  `deepmerge-ts` and `effect` ARE loaded during `prisma migrate deploy`
+  (container startup), but their known issues (stack exhaustion on
+  deeply-nested untrusted merge input; ReDoS in template-literal schemas) have
+  no attacker-controlled input path in this local, single-user application.
+  Production dependency tree per `npm audit --omit=dev`: 0 known
+  vulnerabilities. No `npm audit fix --force`, no major upgrades performed.
+  The honest statement is: the full image contains known-vulnerable dev/test
+  packages that are not exercised by the application; a multi-stage build
+  could remove them in future work (out of scope under feature freeze).
+- Secrets scan: Git history contains no `.env` files, no key/credential
+  material, no database dumps (committed `.sql` files are small schema/
+  verification scripts with fictional data). The local development database
+  password appears only as a documented fallback in test setup files; it
+  protects a localhost-only Docker database with fictional data and is the
+  same value the project owner chose for local development. No real business
+  data exists anywhere in the repository.
+- Normal database verified intact immediately before the commit:
+  10/20/100/155.
