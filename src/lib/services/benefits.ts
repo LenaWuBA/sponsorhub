@@ -64,6 +64,25 @@ export async function listBenefits(agreementId: string): Promise<BenefitProgress
   return benefits.map((b) => buildBenefitProgress(b, deliveredSums.get(b.id) ?? 0));
 }
 
+/** Batch variant for multiple agreements (two queries total, no N+1). */
+export async function listBenefitsByAgreementIds(
+  agreementIds: string[]
+): Promise<BenefitProgress[]> {
+  if (agreementIds.length === 0) return [];
+  const [benefits, fulfillments] = await Promise.all([
+    prisma.benefit.findMany({
+      where: { agreementId: { in: agreementIds } },
+      orderBy: { dueDate: "asc" },
+    }),
+    prisma.fulfillment.findMany({
+      where: { benefit: { agreementId: { in: agreementIds } } },
+      select: { benefitId: true, deliveredUnits: true },
+    }),
+  ]);
+  const deliveredSums = sumDeliveredByBenefit(fulfillments);
+  return benefits.map((b) => buildBenefitProgress(b, deliveredSums.get(b.id) ?? 0));
+}
+
 export interface BenefitDetail extends BenefitProgress {
   agreement: { id: string; title: string };
   fulfillments: DeliveryRecordSummary[];

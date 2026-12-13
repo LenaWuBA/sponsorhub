@@ -1303,3 +1303,129 @@ the schema and seed during Phase 2:
 - Vitest run inside the app container is possible (dev deps included) but the
   documented flow runs tests from the host; will be revisited in Phase 6
   clean-environment validation.
+
+---
+
+## Phase 4+5 (combined) — Complete Frontend: Pages, Forms, Charts, Dashboard (2026-12-13)
+
+### Original user prompt (key directives, as received)
+
+> PHASE 4 OBJECTIVE (combined with Phase 5 by user approval)
+>
+> Build the complete frontend for SponsorHub on top of the
+> approved Phase 3 backend.
+>
+> [Sections as received: design system and layout; sponsors list,
+> detail, create, edit; agreements list, detail with benefit
+> management, create, edit; fulfillment log with record/edit/delete
+> delivery; dashboard with KPIs and charts; filters as URL state;
+> forms with client validation mirroring server rules; confirm
+> dialogs for destructive actions; toasts for feedback; loading
+> states; charts with a small chart library only if needed.]
+>
+> Build Phases 4 and 5 together in this pass. Do not push to
+> GitHub. Do not destructively reset the normal database. Stop
+> after Phase 4+5 and wait for review.
+
+### Implementation decisions
+
+- **Rendering split:** pages are React Server Components that call
+  the Phase 3 services directly (no HTTP hop for reads); all
+  mutations from the browser go through the REST API via a small
+  `apiFetch` client (`src/lib/client.ts`) followed by
+  `router.refresh()`.
+- **No metric duplication:** every number, badge, and progress bar
+  comes from service DTOs / shared metrics (`metrics.ts`); the
+  frontend renders values, it never recomputes business rules.
+- **URL-based filters:** dashboard (year), agreements (sponsor,
+  start year, status, level), and fulfillment (sponsor, agreement,
+  benefit) live in query params via small client components
+  (`DashboardFilters`, `AgreementFilters`, `FulfillmentFilters`);
+  lists are server-rendered from those params. Fulfillment filters
+  are dependent: sponsor narrows agreements, agreement narrows
+  benefits.
+- **UI kit** (`src/components/ui.tsx`): Card, PageHeader, Button,
+  LinkButton, Field/Input/Textarea/Select/FormError, Badge tones,
+  Level/AgreementStatus/FulfillmentStatus/Overdue badges,
+  ProgressBar, Avatar, EmptyState, Table primitives; shared label
+  maps and formatters in `src/lib/format.ts`.
+- **Modals and confirmation:** single `Modal` base, `ConfirmDialog`
+  for destructive actions (delete sponsor/agreement/benefit with
+  restriction-aware messaging; delete delivery explains that the
+  progress decreases), benefit and delivery forms as modal flows.
+- **Record Delivery UX:** a `RecordDeliveryButton` +
+  `RecordDeliveryModal` used from both the agreement detail page
+  and the global Fulfillment page; benefits are listed with
+  remaining capacity (optionally grouped by
+  "Sponsor — Agreement" on the Fulfillment page); draft/cancelled
+  agreements are excluded with explanatory copy.
+- **Charts:** `recharts` (the only new dependency) for amount by
+  sponsor (bar), committed vs delivered (grouped bar), status
+  distribution (donut), and rate by sponsor (bar); dashboard
+  filters slice all charts and KPIs; chart 1 top 10; rate axis
+  capped at 100%; N/A-safe.
+- **Feedback:** toast provider in the root layout; `loading.tsx`
+  route-level skeleton; client forms mirror server Zod rules for
+  fast feedback and surface server field errors returned by the
+  API.
+- **PageHeader description** typed as `ReactNode` (agreement details
+  renders badges in the subtitle).
+
+### Bugs found and fixed during Phase 4+5
+
+1. `BenefitModalLauncher` (uses `useState`) lived inside the server
+   component file for agreement details -> Next build failed with
+   "useState only works in Client Components" -> moved to
+   `src/components/benefits/BenefitModalLauncher.tsx` with
+   `"use client"`.
+2. Duplicate `BenefitModal` import in the agreement details page
+   after the extraction -> removed the mid-file import block
+   (imports hoisted to the top).
+3. `LinkButton` missing from the Fulfillment page imports ->
+   added.
+4. Unused `lockedSponsor` prop in `AgreementForm` (lint warning) ->
+   removed; sponsor preselection uses the URL param instead.
+
+### Phase 4+5 verification results (actually executed)
+
+- `npx tsc --noEmit`: PASS (no errors).
+- `npm run lint`: PASS (0 problems).
+- `npm run build`: PASS (all routes compiled, including
+  /fulfillment; First Load JS shared 127 kB).
+- `npm test`: PASS - 51/51 tests in 6 files. (One earlier run
+  reported 8 transient failures with no assertion output; two
+  immediate reruns passed 51/51 both times, indicating an
+  environment flake rather than a product issue.)
+- Docker: image rebuilt (`docker compose build` + `up -d`); app and
+  db healthy; portfolio-website containers untouched.
+- Live page verification (HTTP 200 + expected server-rendered
+  content, via curl reading the full streamed response): 13/13 PASS
+  covering dashboard (KPI labels + seeded sponsor name), sponsors
+  list/detail/new/edit, agreements list/detail/new/edit, and
+  fulfillment unfiltered + sponsor/agreement/benefit-filtered.
+  Initial expectation mismatches were my own wrong test strings
+  (hallucinated sponsor names, wrong label casing), not app bugs;
+  corrected expectations all pass.
+- Workflow A (live, through the API + page checks): sponsor 201 ->
+  agreement 201 -> benefit 201 -> delivery 201; sponsor profile,
+  agreement detail, and dashboard all showed the new records.
+  Cleanup 200 x 8.
+- Workflow B (live, 20-unit lifecycle): 10 units -> +5 -> edit
+  5->8 (over-delivery attempt rejected 409 "committed 20, already
+  delivered 18, requested 5. Remaining capacity: 2."); commitment
+  reduction below delivered rejected 409 ("Cannot reduce committed
+  units to 10: 18 unit(s) have already been delivered"); delete of
+  the edited record back to the earlier state. The delivered=18
+  message also confirms the 10 -> 15 -> 18 progression. Cleanup 200.
+- Dataset preservation: counts re-verified after all workflows -
+  10/20/100/155, exactly the seeded dataset.
+
+### Remaining limitations (for Phase 6)
+
+- Visual layout, console errors, and browser-only behaviors
+  (hover states, focus traps, chart tooltips) were not
+  browser-verified; no browser automation was available. Marked
+  for manual review.
+- The one-off transient test-run flake (see above) deserves a
+  re-check during Phase 6 clean-environment validation.
+- No HTTP-level integration tests (Phase 3 note still applies).
