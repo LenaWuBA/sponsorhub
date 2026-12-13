@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { BenefitModal, type BenefitModalData } from "@/components/benefits/BenefitModal";
 import { useToast } from "@/components/Toasts";
 import { apiFetch } from "@/lib/client";
+import { bumpDataVersion } from "@/lib/data-version"
 
 /**
  * Edit/Delete actions for a committed benefit. Deletion is blocked by the
@@ -27,6 +28,7 @@ export function BenefitRowActions({
   const confirmDelete = async () => {
     await apiFetch(`/api/benefits/${benefit.id}`, { method: "DELETE" });
     toast("success", "Benefit deleted.");
+    bumpDataVersion();
     router.refresh();
   };
 

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
@@ -6,6 +6,7 @@ import { Button, Field, FormError, Input, Select, Textarea } from "@/components/
 import { Modal } from "@/components/Modal";
 import { useToast } from "@/components/Toasts";
 import { apiFetch, ClientApiError } from "@/lib/client";
+import { bumpDataVersion } from "@/lib/data-version";
 import { formatQuantity, UNIT_TYPE_LABELS, todayDateString } from "@/lib/format";
 
 export interface DeliverableBenefit {
@@ -15,7 +16,7 @@ export interface DeliverableBenefit {
   deliveredUnits: number;
   remainingUnits: number;
   unitType: string;
-  /** Optional grouping label, e.g. "Sponsor — Agreement" (used on the Fulfillment page). */
+  /** Optional grouping label, e.g. "Sponsor 鈥?Agreement" (used on the Fulfillment page). */
   group?: string;
 }
 
@@ -77,6 +78,7 @@ export function RecordDeliveryModal({
       });
       toast("success", "Delivery recorded.");
       onClose();
+      bumpDataVersion();
       router.refresh();
     } catch (err) {
       if (err instanceof ClientApiError) {

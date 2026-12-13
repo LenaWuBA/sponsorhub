@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useToast } from "@/components/Toasts";
 import { apiFetch } from "@/lib/client";
+import { bumpDataVersion } from "@/lib/data-version"
 
 /** Row actions for an agreement: Details, Edit, Delete (restricted by benefits). */
 export function AgreementRowActions({
@@ -21,6 +22,7 @@ export function AgreementRowActions({
   const confirmDelete = async () => {
     await apiFetch(`/api/agreements/${agreement.id}`, { method: "DELETE" });
     toast("success", `Agreement "${agreement.title}" deleted.`);
+    bumpDataVersion();
     router.refresh();
   };
 

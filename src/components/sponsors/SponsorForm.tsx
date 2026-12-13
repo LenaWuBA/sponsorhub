@@ -1,8 +1,9 @@
-"use client";
+﻿"use client";
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { apiFetch, ClientApiError } from "@/lib/client";
+import { bumpDataVersion } from "@/lib/data-version";
 import { Button, Field, FormError, Input } from "@/components/ui";
 import { useToast } from "@/components/Toasts";
 
@@ -50,6 +51,7 @@ export function SponsorForm({ initial }: { initial?: SponsorFormValues }) {
       } else {
         setCreatedId(saved.id);
       }
+      bumpDataVersion();
       router.refresh();
     } catch (err) {
       if (err instanceof ClientApiError) {
@@ -76,8 +78,7 @@ export function SponsorForm({ initial }: { initial?: SponsorFormValues }) {
             href={`/agreements/new?sponsorId=${createdId}`}
             className="rounded-md bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800"
           >
-            Create Agreement for this Sponsor →
-          </a>
+            Create Agreement for this Sponsor 鈫?          </a>
           <a
             href={`/sponsors/${createdId}`}
             className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50"

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -7,6 +7,7 @@ import { Modal } from "@/components/Modal";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useToast } from "@/components/Toasts";
 import { apiFetch, ClientApiError } from "@/lib/client";
+import { bumpDataVersion } from "@/lib/data-version";
 import { formatQuantity, todayDateString } from "@/lib/format";
 
 export interface EditableDelivery {
@@ -56,6 +57,7 @@ export function DeliveryEditModal({
       });
       toast("success", "Delivery record updated.");
       onClose();
+      bumpDataVersion();
       router.refresh();
     } catch (err) {
       if (err instanceof ClientApiError) {
@@ -76,8 +78,8 @@ export function DeliveryEditModal({
         <div className="rounded-md bg-slate-50 p-3 text-xs text-slate-600">
           <p className="font-medium text-slate-900">{delivery.benefitName}</p>
           <p className="mt-1">
-            Committed: {formatQuantity(delivery.committedUnits)} · Delivered by other records:{" "}
-            {formatQuantity(deliveredByOthers)} · Maximum allowed for this record:{" "}
+            Committed: {formatQuantity(delivery.committedUnits)} 路 Delivered by other records:{" "}
+            {formatQuantity(deliveredByOthers)} 路 Maximum allowed for this record:{" "}
             <span className="font-semibold text-slate-900">{formatQuantity(maxForRecord)}</span>
           </p>
           <p className="mt-1 text-slate-400">The related benefit cannot be changed on an existing delivery record.</p>
@@ -133,6 +135,7 @@ export function DeliveryRowActions({
   const confirmDelete = async () => {
     await apiFetch(`/api/fulfillments/${delivery.id}`, { method: "DELETE" });
     toast("success", "Delivery record deleted. Fulfillment progress updated.");
+    bumpDataVersion();
     router.refresh();
   };
 

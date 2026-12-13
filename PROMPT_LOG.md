@@ -1589,3 +1589,126 @@ data verified live, below).
 - Recharts still re-renders on data change (necessary); with
   animations off the update is synchronous and dimensions are
   stable.
+
+---
+
+## Phase 4+5 refinement 2 — Application-Wide Filter Performance (2026-12-13)
+
+### Original user prompt (key directives, as received)
+
+> The Dashboard filters are now fast and responsive. However, the
+> filters on the Agreements and Fulfillment pages are still
+> noticeably slow. Perform a focused application-wide performance
+> refinement before Phase 6.
+>
+> [Sections as received: 1. agreements page filters (all of sponsor,
+> start year, status, level, clear) with the dashboard approach -
+> client-side fetching, stable layout, abort/stale protection, URL
+> state, lightweight indicators, no option refetching; 2. fulfillment
+> page dependent filters Sponsor -> Agreement -> Benefit with parent
+> changes resetting incompatible children, no sequential/duplicate
+> requests, rapid-change safety; 3. sponsors search with debounce and
+> client-side fetching; 4. general responsiveness review; 5. preserve
+> all functionality, no stale caching, no visual redesign, leave the
+> working dashboard alone; 6. targets: filter/search updates < 500 ms,
+> warm APIs < 200 ms, navigation < 1 s; 7. regression testing; 8.
+> Docker redeploy of the latest build; 9. completion report,
+> PROMPT_LOG, local commit, no push, stop for review.]
+
+### Root causes identified (per page)
+
+- Agreements page: AgreementFilters used `router.push` -> full server
+  re-render + app-level loading flash + full table/chart remount per
+  filter change (same pattern fixed on the dashboard).
+- Fulfillment page: same router.push pattern; additionally every
+  filtered render re-ran the server scope queries (agreements + batch
+  benefits) and re-rendered the whole delivery table.
+- Sponsors page: search already debounced (350 ms) but every debounce
+  fired `router.push` -> full server re-render + loading flash per
+  search term.
+- No N+1 or slow queries found at the service level (verified again);
+  all bottlenecks were navigation-driven re-renders.
+
+### Changes
+
+New shared building blocks:
+
+- `src/lib/data-version.ts` - tiny client store: mutating components
+  call `bumpDataVersion()`; `useDataVersion()` re-renders subscribers.
+  Keeps client-owned lists fresh after CRUD mutations without any
+  caching and without full server re-renders.
+- `src/lib/use-client-fetch.ts` - the dashboard's fetch pattern as a
+  hook: AbortController + sequence guard (superseded responses never
+  applied), previous data stays visible while updating, automatic
+  refetch of the current query on data-version bumps.
+
+Page conversions (server pages became thin wrappers that render one
+initial payload; all filtering/search now client-side):
+
+- `src/components/agreements/AgreementsView.tsx` + `src/app/agreements/page.tsx`:
+  sponsor / Agreement Start Year / status / level / Clear Filters all
+  update via a single `/api/agreements` fetch; filter controls and
+  table shell stay mounted; URL preserved via `history.replaceState`;
+  options (sponsors, years) fetched once per page load.
+- `src/components/fulfillment/FulfillmentView.tsx` + `src/app/fulfillment/page.tsx`:
+  dependent Sponsor -> Agreement -> Benefit filters preserved. Parent
+  changes reset incompatible child selections. Agreement options are
+  filtered in memory from one agreements snapshot (no request);
+  benefit options come from a per-agreement benefits cache
+  (`/api/agreements/[id]/benefits`, fetched only when needed and
+  cleared whenever business data changes). The Record Delivery scope
+  (deliverable benefits + per-benefit meta) is provided initially by
+  the server and recomputed client-side on scope change/mutation -
+  parallel fetches, never sequential chains.
+- `src/components/sponsors/SponsorsView.tsx` + `src/app/sponsors/page.tsx`:
+  debounced search (350 ms) now fetches `/api/sponsors?q=` directly
+  with abort/stale protection; no navigation per search term; a
+  lightweight "Searching…" indicator replaces the page-level flash.
+  (The old `SearchInput` component was removed as unused.)
+- All 8 mutating components (forms, modals, row actions) now call
+  `bumpDataVersion()` after successful CRUD so list pages refetch
+  immediately (router.refresh() kept for the server-rendered detail
+  pages).
+- The dashboard was left untouched as instructed.
+
+### Before/after measurements (warm, curl timing)
+
+- /agreements HTML render: ~110-127 ms -> ~43-54 ms (initial load).
+  Filter updates are now a single API call: /api/agreements warm
+  ~13-35 ms (sponsor/year/status/level combos; slowest observed
+  80 ms cold) - far under the 200 ms API and 500 ms update targets.
+- /fulfillment HTML render: ~243-500 ms -> ~68-105 ms (initial
+  load). /api/fulfillments warm ~14-52 ms.
+- /api/sponsors?q= warm ~13-21 ms per debounced search.
+- Dashboard API re-verified after redeploy: ~31-84 ms warm.
+- All pages still render server-side on navigation: /, /sponsors,
+  /agreements, /fulfillment, agreement detail all < ~110 ms warm
+  (well under the 1 s navigation target).
+
+### Regression verification (actually executed)
+
+- `npm test`: PASS - 51/51 in 6 files (run twice during the change).
+- `npx tsc --noEmit`, `npm run lint`, `npm run build`: PASS (0
+  errors, 0 warnings).
+- Docker: image rebuilt and container recreated (image created
+  2026-12-13T07:44+ and again after final lint/build; app + db
+  healthy; portfolio containers untouched). All main pages HTTP 200
+  at http://localhost:3001 with expected content in the RSC payload.
+- CRUD freshness (live API): created "Perf Check Sponsor" -> search
+  API returned it (1 row); deleted it -> search returns 0 rows;
+  dashboard/APIs reflect mutations with no staleness (verified again
+  after redeploy).
+- Dataset preserved: 10/20/100/155.
+
+### Remaining limitations / manual browser checks
+
+- Rapid filter changes and dependent-dropdown resets are protected in
+  code (abort + sequence guard + in-memory option derivation) but the
+  actual browser behavior should get one manual pass.
+- Client-rendered content (filter selects, Record Delivery button
+  label, table shells) appears via hydration; server HTML checks
+  cannot verify it. Please eyeball the three list pages once.
+- No new automated frontend tests were added: the existing Vitest
+  suites cover the service layer; the new logic is browser interaction
+  (fetch/abort/state) that would require a browser test harness we
+  deliberately did not introduce.

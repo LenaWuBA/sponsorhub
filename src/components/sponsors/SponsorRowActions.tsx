@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useToast } from "@/components/Toasts";
 import { apiFetch } from "@/lib/client";
+import { bumpDataVersion } from "@/lib/data-version"
 
 /** Row actions for a sponsor: View Profile, Edit, Delete (restrictive). */
 export function SponsorRowActions({
@@ -23,6 +24,7 @@ export function SponsorRowActions({
   const confirmDelete = async () => {
     await apiFetch(`/api/sponsors/${sponsor.id}`, { method: "DELETE" });
     toast("success", `Sponsor "${sponsor.name}" deleted.`);
+    bumpDataVersion();
     router.refresh();
   };
 

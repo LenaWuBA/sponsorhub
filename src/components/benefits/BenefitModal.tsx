@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -6,6 +6,7 @@ import { Button, Field, FormError, Input, Select } from "@/components/ui";
 import { Modal } from "@/components/Modal";
 import { useToast } from "@/components/Toasts";
 import { apiFetch, ClientApiError } from "@/lib/client";
+import { bumpDataVersion } from "@/lib/data-version";
 import { CATEGORY_LABELS, UNIT_TYPE_LABELS } from "@/lib/format";
 
 export interface BenefitModalData {
@@ -64,6 +65,7 @@ export function BenefitModal({
         toast("success", "Benefit committed.");
       }
       onClose();
+      bumpDataVersion();
       router.refresh();
     } catch (err) {
       if (err instanceof ClientApiError) {
@@ -109,7 +111,7 @@ export function BenefitModal({
           >
             <Input name="committedUnits" type="number" min={1} step={1} defaultValue={benefit?.committedUnits ?? 1} required />
           </Field>
-          <Field label="Due date" required error={fieldErrors.dueDate} hint={`Within ${agreement.startDate} – ${agreement.endDate}`}>
+          <Field label="Due date" required error={fieldErrors.dueDate} hint={`Within ${agreement.startDate} 鈥?${agreement.endDate}`}>
             <Input name="dueDate" type="date" min={agreement.startDate} max={agreement.endDate} defaultValue={benefit?.dueDate} required />
           </Field>
         </div>

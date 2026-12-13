@@ -1,8 +1,9 @@
-"use client";
+﻿"use client";
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { apiFetch, ClientApiError } from "@/lib/client";
+import { bumpDataVersion } from "@/lib/data-version";
 import { Button, Field, FormError, Input, Select, Textarea } from "@/components/ui";
 import { useToast } from "@/components/Toasts";
 
@@ -56,6 +57,7 @@ export function AgreementForm({
       );
       toast("success", editing ? "Agreement updated." : "Agreement created.");
       router.push(`/agreements/${saved.id}`);
+      bumpDataVersion();
       router.refresh();
     } catch (err) {
       if (err instanceof ClientApiError) {
@@ -74,8 +76,7 @@ export function AgreementForm({
       <Field label="Sponsor" required error={fieldErrors.sponsorId}>
         <Select name="sponsorId" defaultValue={initial?.sponsorId ?? ""} required>
           <option value="" disabled>
-            Select a sponsor…
-          </option>
+            Select a sponsor鈥?          </option>
           {sponsors.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name}
