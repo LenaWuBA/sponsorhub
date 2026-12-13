@@ -1,0 +1,106 @@
+// SponsorHub - Sponsorship Management & Fulfillment Analytics
+// All sample data used by this project is synthetic and fictional.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SponsorshipLevel {
+  PLATINUM
+  GOLD
+  SILVER
+  BRONZE
+}
+
+enum AgreementStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum BenefitCategory {
+  EVENT_ACCESS
+  THOUGHT_LEADERSHIP
+  BRAND_VISIBILITY
+  TALENT_ENGAGEMENT
+  COMMUNITY_ENGAGEMENT
+}
+
+enum BenefitUnitType {
+  TICKET
+  SEAT
+  SESSION
+  PLACEMENT
+  POST
+  BOOTH
+  EVENT
+}
+
+model Sponsor {
+  id           String      @id @default(cuid())
+  name         String      @unique
+  industry     String
+  website      String?
+  contactName  String?
+  contactEmail String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  agreements   Agreement[]
+}
+
+model Agreement {
+  id        String           @id @default(cuid())
+  sponsorId String
+  sponsor   Sponsor          @relation(fields: [sponsorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  title     String
+  level     SponsorshipLevel
+  amount    Decimal          @db.Decimal(12, 2)
+  startDate DateTime         @db.Date
+  endDate   DateTime         @db.Date
+  status    AgreementStatus  @default(DRAFT)
+  notes     String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  benefits  Benefit[]
+
+  @@index([sponsorId])
+  @@index([status])
+  @@index([startDate, endDate])
+}
+
+model Benefit {
+  id             String           @id @default(cuid())
+  agreementId    String
+  agreement      Agreement        @relation(fields: [agreementId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  name           String
+  category       BenefitCategory
+  unitType       BenefitUnitType
+  committedUnits Int
+  dueDate        DateTime         @db.Date
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  fulfillments   Fulfillment[]
+
+  @@index([agreementId])
+  @@index([dueDate])
+}
+
+model Fulfillment {
+  id             String   @id @default(cuid())
+  benefitId      String
+  benefit        Benefit  @relation(fields: [benefitId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  deliveredUnits Int
+  deliveryDate   DateTime @db.Date
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([benefitId])
+  @@index([deliveryDate])
+}

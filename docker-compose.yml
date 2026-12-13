@@ -1,0 +1,43 @@
+name: sponsorhub
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: sponsorhub-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sponsorhub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-sponsorhub}
+    ports:
+      # Host 5433 -> container 5432. Exposed for the hybrid dev workflow
+      # (local `npm run dev` / Prisma CLI connecting to the Dockerized DB).
+      # The app itself reaches PostgreSQL over the internal compose network.
+      - "5433:5432"
+    volumes:
+      - sponsorhub_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sponsorhub} -d ${POSTGRES_DB:-sponsorhub}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    image: sponsorhub-app
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sponsorhub-app
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-sponsorhub}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sponsorhub}?schema=public
+      NODE_ENV: production
+    ports:
+      - "3001:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  sponsorhub_pgdata:
+    name: sponsorhub_pgdata

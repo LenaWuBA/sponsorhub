@@ -1,0 +1,1185 @@
+# SponsorHub — Development Prompt Log
+
+**Project:** SponsorHub — Sponsorship Management & Fulfillment Analytics
+**Working directory:** `D:\SCU MSBA\2026 Fall\Ai\Viber\final\sponsorhub`
+**Encoding:** UTF-8
+
+This log preserves the genuine development history of the project: the actual
+user prompts, design review decisions, implementation actions, and verification
+results. Prompts are reproduced verbatim. Testing results are recorded only for
+checks that were actually executed. Each entry states whether functionality is
+**planned**, **implemented**, or **implemented and verified**.
+
+All application data used by this project is synthetic and fictional. Sponsor
+names, people, contact details, and websites are invented; emails and URLs use
+reserved example domains only.
+
+---
+
+## Phase 1 — Product Planning, Architecture, and Database Design (2026-12-12)
+
+### Original user prompt (verbatim)
+
+> I want to build a new standalone web application calledSponsorHub.
+>
+> Project subtitle:
+> Sponsorship Management & Fulfillment Analytics
+>
+> Working directory:
+> D:\SCU MSBA\2026 Fall\Ai\Viber\final\sponsorhub
+>
+> DEVELOPMENT ENVIRONMENT
+>
+> I am using Windows with PowerShell, VS Code,
+> and Docker Desktop.
+>
+> The working directory contains spaces.
+>
+> Always quote absolute paths correctly when executing
+> terminal commands.
+>
+> Prefer relative paths within the project whenever possible.
+>
+> Ensure that all scripts, Docker configurations,
+> and development commands work correctly with Windows
+> paths containing spaces.
+>
+> Keep the project portable. Do not hardcode
+> machine-specific absolute paths into application
+> code or committed configuration files.
+>
+> This is a new independent project.
+>
+> Do not modify, copy data from, or interfere with
+> my existing portfolio-website project.
+>
+> PRODUCT CONCEPT
+>
+> SponsorHub is a sponsorship management and analytics
+> platform designed for nonprofit organizations,
+> professional associations, and event management teams.
+>
+> The application helps sponsorship managers manage
+> sponsors, sponsorship agreements, committed benefits,
+> actual benefit deliveries, and fulfillment performance
+> in one centralized platform.
+>
+> The application should combine business operations,
+> relational data management, and interactive business
+> analytics in a professional B2B SaaS interface.
+>
+> TECHNOLOGY STACK
+>
+> Use the following technologies:
+>
+> - Next.js with App Router
+> - TypeScript
+> - React
+> - REST API endpoints
+> - Prisma ORM
+> - PostgreSQL
+> - Docker
+> - Docker Compose
+> - Tailwind CSS
+> - Recharts
+> - Git
+> - GitHub
+>
+> Recommend compatible and stable dependency versions.
+>
+> Use TypeScript throughout the application.
+>
+> Keep the architecture maintainable, portable,
+> and practical.
+>
+> APPLICATION STRUCTURE
+>
+> I envision four main navigation sections:
+>
+> 1. Dashboard
+>
+>    - Executive KPI cards
+>    - Interactive charts
+>    - Sponsor and agreement year filters
+>    - Action-required table
+>
+> 2. Sponsors
+>
+>    - Create, view, edit, and delete sponsors
+>    - Individual sponsor profiles
+>    - Related agreements
+>    - Benefit and fulfillment summaries
+>
+> 3. Agreements
+>
+>    - Create, view, edit, and delete agreements
+>    - Manage committed benefits within agreements
+>    - Agreement details
+>    - Fulfillment progress
+>
+> 4. Fulfillment
+>
+>    - Record actual benefit deliveries
+>    - View, edit, and delete delivery records
+>    - Track remaining benefit commitments
+>    - Display related sponsor and agreement information
+>
+> Sponsor Profile should be a detail page within
+> the Sponsors section.
+>
+> Benefit management should be integrated into
+> the Agreements section rather than requiring
+> a separate main navigation section.
+>
+> DATABASE DESIGN
+>
+> My initial domain model consists of four entities:
+>
+> 1. Sponsor
+>
+> Suggested fields:
+>
+> - id
+> - name
+> - industry
+> - website
+> - contactName
+> - contactEmail
+> - createdAt
+> - updatedAt
+>
+> 2. Agreement
+>
+> Suggested fields:
+>
+> - id
+> - sponsorId
+> - title
+> - level
+> - amount
+> - startDate
+> - endDate
+> - status
+> - createdAt
+> - updatedAt
+>
+> 3. Benefit
+>
+> Suggested fields:
+>
+> - id
+> - agreementId
+> - name
+> - category
+> - unitType
+> - committedUnits
+> - dueDate
+> - createdAt
+> - updatedAt
+>
+> 4. Fulfillment
+>
+> Suggested fields:
+>
+> - id
+> - benefitId
+> - deliveredUnits
+> - deliveryDate
+> - notes
+> - createdAt
+> - updatedAt
+>
+> Relationships:
+>
+> - A sponsor may have multiple agreements.
+> - An agreement belongs to one sponsor.
+> - An agreement may contain multiple committed benefits.
+> - A benefit belongs to one agreement.
+> - A benefit may have multiple fulfillment records.
+> - A fulfillment record belongs to one benefit.
+>
+> Review this proposed model and recommend appropriate
+> fields, data types, enums, relationships, constraints,
+> indexes, and deletion behavior.
+>
+> Use appropriate data types for monetary amounts
+> and date fields.
+>
+> Explain how related records will remain consistent
+> when parent records are edited or deleted.
+>
+> PRIMARY USER WORKFLOWS
+>
+> Workflow A: Sponsorship Agreement Management
+>
+> Create a sponsor, create a sponsorship agreement,
+> define its committed benefits, and review the
+> related agreement details.
+>
+> The dashboard and sponsor profile should reflect
+> the newly created business records.
+>
+> Workflow B: Benefit Fulfillment Management
+>
+> Select an existing benefit, record actual delivery,
+> review fulfillment progress, and update or delete
+> delivery records when necessary.
+>
+> The dashboard, agreement details, and sponsor profile
+> should reflect the resulting changes in business data.
+>
+> Both workflows should be efficient and easy to
+> complete through the web interface.
+>
+> BUSINESS RULES
+>
+> - Sponsorship amounts must be valid and non-negative.
+> - Agreement start and end dates must be consistent.
+> - Committed benefit quantities must be positive integers.
+> - Delivery quantities must be positive integers.
+> - Total delivered quantities must not exceed the
+>   committed quantity.
+> - Editing a delivery record must not create
+>   inconsistent fulfillment totals.
+> - Reducing a committed quantity below the already
+>   delivered quantity must be rejected.
+> - Invalid or nonexistent relationship IDs must be rejected.
+> - Invalid operations must return meaningful errors.
+> - Related records must remain consistent.
+> - Destructive operations must require confirmation.
+>
+> Recommend a safe approach to enforcing these rules
+> on the server, including concurrent database updates
+> that could otherwise cause over-delivery.
+>
+> DERIVED BUSINESS METRICS
+>
+> Calculate these values from actual database records:
+>
+> - Delivered units
+> - Remaining units
+> - Fulfillment rate
+> - Fulfillment status
+> - Overdue benefits
+> - Expiring agreements
+>
+> Suggested calculations:
+>
+> Delivered Units = Sum of related fulfillment quantities
+>
+> Remaining Units = Committed Units - Delivered Units
+>
+> Fulfillment Rate = Delivered Units / Committed Units
+>
+> Suggested fulfillment statuses:
+>
+> - Not Started
+> - In Progress
+> - Completed
+>
+> Overdue should be a separate time-based risk indicator
+> rather than a mutually exclusive fulfillment status.
+>
+> Avoid storing redundant calculated values unless
+> there is a clear technical justification.
+>
+> DASHBOARD DESIGN
+>
+> The Dashboard should be the main landing page
+> of the application.
+>
+> Propose a dashboard containing the following components.
+>
+> Six KPI cards:
+>
+> 1. Active Sponsors
+> 2. Committed Sponsorship Amount
+> 3. Active Agreements
+> 4. Committed Benefit Units
+> 5. Delivered Benefit Units
+> 6. Overall Fulfillment Rate
+>
+> Four interactive charts:
+>
+> 1. Sponsorship Amount by Sponsor
+>    - Bar chart
+>
+> 2. Committed vs. Delivered Benefits
+>    - Grouped bar chart
+>
+> 3. Benefit Fulfillment Status
+>    - Donut chart
+>
+> 4. Fulfillment Rate by Sponsor
+>    - Horizontal bar chart
+>
+> Two dashboard filters:
+>
+> - Sponsor
+> - Agreement Year
+>
+> An Action Required table showing:
+>
+> - Overdue benefits
+> - Agreements approaching expiration
+> - Relevant sponsor and agreement information
+> - Links to the corresponding business records
+>
+> Define the calculation and filtering logic for each
+> metric and chart.
+>
+> Ensure that dashboard components use consistent
+> filtering rules.
+>
+> Consider:
+>
+> - Empty datasets
+> - Zero denominators
+> - Agreement statuses
+> - Date boundaries
+> - Different benefit unit types
+> - Historical and future agreements
+>
+> Clearly distinguish committed sponsorship amounts
+> from actual cash received.
+>
+> If different benefit unit types are aggregated,
+> explain that the resulting fulfillment rate represents
+> quantity-based fulfillment rather than financial value.
+>
+> All metrics and charts must be derived from actual
+> database records rather than hardcoded frontend values.
+>
+> The dashboard should reflect changes after users
+> create, update, or delete business records.
+>
+> SPONSOR PROFILE
+>
+> Each sponsor should have an individual detail page
+> containing:
+>
+> - Sponsor information
+> - Related sponsorship agreements
+> - Committed sponsorship amounts
+> - Benefit fulfillment overview
+> - Committed, delivered, and remaining quantities
+> - Fulfillment progress indicators
+> - Related delivery history
+>
+> The profile should provide a useful consolidated
+> view of related business data.
+>
+> USER EXPERIENCE
+>
+> Use a professional B2B SaaS design with:
+>
+> - Dark navy sidebar
+> - Light content area
+> - Consistent typography and spacing
+> - Clear KPI cards
+> - Interactive charts
+> - Readable data tables
+> - Progress bars
+> - Status badges
+> - Simple forms and selection controls
+> - Responsive layouts
+> - Loading states
+> - Success feedback
+> - Meaningful error messages
+> - Empty states
+> - Confirmation for destructive operations
+>
+> Use consistent visual styling across all pages.
+>
+> Keep common workflows efficient and minimize
+> unnecessary page navigation and repetitive input.
+>
+> Avoid overly complicated animations or decorative
+> features that do not improve usability.
+>
+> SYNTHETIC DATA AND PRIVACY
+>
+> Use entirely synthetic data created specifically
+> for this independent project.
+>
+> Suggested fictional sponsor names:
+>
+> - Noventra Dynamics
+> - Velmora Systems
+> - Avenquill Capital
+> - Lumivaro Cloud
+> - Nexovelle Robotics
+> - Crestovia Advisory
+> - Solvanta Grid
+> - Elvarion Health
+> - Brivanta Labs
+> - Orvexa Networks
+>
+> Suggested industries:
+>
+> - Artificial Intelligence
+> - Semiconductors
+> - Financial Services
+> - Cloud Computing
+> - Robotics
+> - Consulting
+> - Clean Energy
+> - Healthcare Technology
+> - Biotechnology
+> - Cybersecurity
+>
+> Suggested sponsorship levels:
+>
+> - Platinum
+> - Gold
+> - Silver
+> - Bronze
+>
+> Suggested benefit categories:
+>
+> - Event Access
+> - Thought Leadership
+> - Brand Visibility
+> - Talent Engagement
+> - Community Engagement
+>
+> Suggested fictional benefit names:
+>
+> - Annual Summit Passes
+> - Leadership Workshop Passes
+> - Executive Networking Dinner
+> - Keynote Speaking Opportunity
+> - Expert Panel Participation
+> - Newsletter Feature
+> - Social Media Spotlight
+> - Website Brand Placement
+> - Career Fair Booth
+> - Professional Mentoring Session
+> - Community Workshop
+> - Volunteer Program Participation
+>
+> Create approximately:
+>
+> - 10 sponsors
+> - 20 agreements across 2025, 2026, and 2027
+> - 100 committed benefits
+> - 150 fulfillment records
+>
+> These quantities are approximate and may be adjusted
+> to maintain realistic and internally consistent data.
+>
+> Include varied sponsorship levels, agreement statuses,
+> benefit categories, monetary amounts, and fulfillment
+> progress.
+>
+> Include historical, current, and future agreements.
+>
+> Include completed, partially fulfilled, unfulfilled,
+> and overdue benefits.
+>
+> Ensure that the sample dataset supports meaningful
+> dashboard visualizations and filtering.
+>
+> Use deterministic, internally consistent seed data
+> that can be reproduced without creating duplicates.
+>
+> Do not use or import any real organizational data,
+> company logos, confidential documents, personal contact
+> information, or data from previous projects.
+>
+> Use reserved example domains for fictional email
+> addresses and websites.
+>
+> Use initials or simple generated visual identifiers
+> instead of real company logos.
+>
+> Clearly label the sample dataset as fictional.
+>
+> Include a demo data disclaimer in the application
+> and project documentation.
+>
+> DOCKER AND LOCAL DEVELOPMENT
+>
+> The application and PostgreSQL database should run
+> together using Docker Compose.
+>
+> Use a named PostgreSQL volume to preserve database
+> records across container restarts.
+>
+> Keep SponsorHub isolated from my existing
+> portfolio-website Docker environment.
+>
+> Suggested configuration:
+>
+> - Compose project name: sponsorhub
+> - Application port: 3001
+> - PostgreSQL host port: 5433, only if needed
+> - Database name: sponsorhub
+> - Database volume: sponsorhub_pgdata
+> - Application image: sponsorhub-app
+>
+> These are proposed settings. Verify port availability
+> before implementation.
+>
+> Prefer internal Docker networking for database access.
+>
+> Do not reuse or modify existing project containers,
+> images, databases, or volumes.
+>
+> Use environment variables for configuration.
+>
+> Provide safe example environment settings without
+> committing actual credentials or secrets.
+>
+> Recommend a straightforward approach to database
+> migrations, seed execution, application startup,
+> and persistent storage.
+>
+> SCOPE CONTROL
+>
+> Keep this first version focused on the core
+> sponsorship management and analytics workflows.
+>
+> Do not include:
+>
+> - Authentication
+> - Role-based permissions
+> - Payment processing
+> - Automated emails
+> - File uploads
+> - External integrations
+> - AI-generated recommendations
+> - Cloud deployment
+>
+> Prioritize reliability, usability, data integrity,
+> and maintainability over feature quantity.
+>
+> PRODUCT WALKTHROUGH
+>
+> The finished application should be easy to demonstrate
+> in a recorded walkthrough with a strict 10-minute limit.
+>
+> Design the workflows so that I can efficiently
+> demonstrate the following within approximately
+> 9 minutes:
+>
+> - Product purpose and intended users
+> - Dashboard overview
+> - Sponsor and agreement creation
+> - Committed benefit creation
+> - Fulfillment record creation, editing, and deletion
+> - Rejection of an invalid over-delivery operation
+> - Updated dashboard and sponsor profile metrics
+> - System architecture and database relationships
+> - API and database implementation
+> - Docker configuration and data persistence
+> - Database migrations and seed data
+> - Development decisions and testing results
+>
+> The walkthrough should primarily use:
+>
+> - Web browser
+> - VS Code
+> - Windows PowerShell
+>
+> Avoid workflows that require excessive page switching,
+> repetitive data entry, or complicated setup.
+>
+> Provide a useful synthetic dataset so the dashboard
+> is already populated when the application starts
+> after seeding.
+>
+> DEVELOPMENT APPROACH
+>
+> I want to develop this project incrementally,
+> reviewing each major implementation stage before
+> moving to the next.
+>
+> Proposed development stages:
+>
+> Phase 1:
+> Product planning, architecture, and database design.
+>
+> Phase 2:
+> Project initialization, TypeScript configuration,
+> Docker, Prisma, migrations, and seed data.
+>
+> Phase 3:
+> Backend APIs, CRUD operations, and business rules.
+>
+> Phase 4:
+> Frontend pages and core business workflows.
+>
+> Phase 5:
+> Dashboard, sponsor profiles, and UI refinement.
+>
+> Phase 6:
+> Testing, bug fixes, persistence verification,
+> and clean-environment validation.
+>
+> Phase 7:
+> Documentation, diagrams, development history,
+> Git commits, and GitHub publication.
+>
+> Starting from the implementation phase, maintain
+> an accurate PROMPT_LOG.md using UTF-8 encoding.
+>
+> Preserve actual prompts, design decisions,
+> user feedback, testing results, and revisions.
+>
+> Do not fabricate development history or testing results.
+>
+> Keep a clear distinction between planned,
+> implemented, and verified functionality.
+>
+> PHASE 1 TASK
+>
+> Before implementing anything, present a proposed
+> product and technical design covering:
+>
+> 1. Application scope and intended users.
+>
+> 2. Recommended page structure and navigation.
+>
+> 3. Database schema proposal and relationships.
+>
+> 4. Business rules and server-side validation strategy.
+>
+> 5. API endpoint design.
+>
+> 6. System architecture and data flow.
+>
+> 7. Dashboard calculations and filtering strategy.
+>
+> 8. Synthetic seed data design.
+>
+> 9. Docker and Windows development configuration.
+>
+> 10. Proposed project folder structure.
+>
+> 11. Incremental implementation plan.
+>
+> 12. Testing strategy and acceptance checks.
+>
+> 13. Technical risks and design trade-offs.
+>
+> 14. Proposed product walkthrough structure.
+>
+> Include proposed system architecture and entity
+> relationship diagrams using Mermaid.
+>
+> Identify any unnecessary complexity and recommend
+> simplifications where appropriate.
+>
+> Clearly explain any changes you recommend to my
+> initial product design.
+>
+> Do not write application code yet.
+>
+> Do not install dependencies.
+>
+> Do not initialize the project or database.
+>
+> Do not create or modify files.
+>
+> Do not start or stop Docker containers.
+>
+> Do not commit or push anything.
+>
+> Present your proposed plan for my review and
+> wait for my approval before implementation.
+
+### Phase 1 deliverable (summary)
+
+A 14-section design proposal was delivered in chat (no files created, per
+instructions). Key proposals:
+
+- Four-model schema (Sponsor, Agreement, Benefit, Fulfillment) with enums for
+  level/status/category/unitType, `Decimal(12,2)` money, `DATE` columns,
+  unique `Sponsor.name`, FK and query indexes.
+- Shared service layer used by both REST route handlers and Server Components;
+  Zod validation; transactional `SELECT ... FOR UPDATE` row locking to prevent
+  over-delivery races.
+- Dashboard driven by a single filter rule (sponsor + agreement year), with
+  defined KPI/chart/action-required logic, quantity-based fulfillment labeling,
+  and zero-denominator empty states.
+- Deterministic synthetic seed (10 sponsors / 20 agreements / ~100 benefits /
+  ~150 fulfillments), fictional data on example.com domains.
+- Docker Compose isolation: project name `sponsorhub`, ports 3001/5433,
+  named volume `sponsorhub_pgdata`, image `sponsorhub-app`.
+- Seven-phase incremental plan with per-phase acceptance gates.
+
+Status: **planned** (approved with refinements below).
+
+---
+
+## Phase 1 Design Review — Decisions (2026-12-12)
+
+The user approved the overall product concept, architecture, four-model
+database design, navigation structure, dashboard, and incremental development
+approach, subject to the following refinements (verbatim):
+
+> 1. DELETE BEHAVIOR
+>
+> Use restrictive deletion for parent business records.
+>
+> - A sponsor with related agreements cannot be deleted.
+> - An agreement with related benefits cannot be deleted.
+> - A benefit with related fulfillment records cannot
+>   be deleted.
+> - Fulfillment records can be deleted after confirmation.
+>
+> Allow deletion of parent records when they have no
+> dependent records.
+>
+> Return meaningful conflict errors when deletion
+> is blocked.
+>
+> Do not silently cascade-delete business history.
+>
+> 2. AGREEMENT YEAR FILTER
+>
+> Use the year of the agreement start date rather
+> than date-range overlap.
+>
+> Label the filter "Agreement Start Year" to make
+> its meaning clear.
+>
+> Do not count the full value of a cross-year agreement
+> in multiple annual reporting periods.
+>
+> Revenue recognition and annual financial allocation
+> are outside the current scope.
+>
+> 3. INDUSTRY AND UNIT TYPES
+>
+> Use a validated free-text field for Sponsor.industry
+> so users are not restricted to the fictional seed
+> industries.
+>
+> Keep enums for sponsorship level, agreement status,
+> benefit category, and benefit unit type.
+>
+> Use these benefit unit types:
+>
+> - TICKET
+> - SEAT
+> - SESSION
+> - PLACEMENT
+> - POST
+> - BOOTH
+> - EVENT
+>
+> Social Media Spotlight should use POST.
+>
+> Volunteer Program Participation should use EVENT.
+>
+> 4. DELIVERY DATES AND EXPIRATION
+>
+> Keep the rule that actual delivery dates cannot
+> be in the future.
+>
+> Use a 60-day window for agreements approaching
+> expiration.
+>
+> Define calendar-date handling consistently across
+> the API, database, dashboard, and user interface.
+>
+> Prevent timezone-related date shifts.
+>
+> 5. DASHBOARD METRIC DEFINITIONS
+>
+> Refine the proposed dashboard metric definitions.
+>
+> Active Sponsors:
+> Distinct sponsors with at least one agreement
+> that is currently effective.
+>
+> Active Agreements:
+> Agreements with ACTIVE status whose start and end
+> dates include the current calendar date.
+>
+> Committed Sponsorship Amount:
+> Sum of confirmed agreement amounts, excluding
+> DRAFT and CANCELLED agreements.
+>
+> Committed Benefit Units:
+> Sum of committed quantities belonging to confirmed
+> agreements.
+>
+> Delivered Benefit Units:
+> Sum of fulfillment quantities belonging to those
+> same benefits.
+>
+> Overall Fulfillment Rate:
+> Delivered units divided by committed units.
+>
+> Show N/A when the denominator is zero.
+>
+> Apply sponsor and agreement-start-year filters
+> consistently.
+>
+> Clearly document which agreement statuses are
+> included in each metric.
+>
+> Do not treat draft agreements as confirmed
+> sponsorship commitments.
+>
+> Use consistent rules for all dashboard charts,
+> sponsor profiles, and action-required items.
+>
+> Exclude draft and cancelled agreements from
+> operational overdue alerts.
+>
+> Clearly label mixed-unit fulfillment metrics as
+> quantity-based rather than financial-value-based.
+>
+> Use database-derived metrics, never hardcoded
+> dashboard values.
+>
+> 6. SAFE AND NON-DESTRUCTIVE SEED DATA
+>
+> This is an important requirement.
+>
+> Do not implement the normal seed script using
+> deleteMany or database reset operations.
+>
+> Running the seed script again must not delete
+> or overwrite user-created business records.
+>
+> Use deterministic IDs and a non-destructive,
+> idempotent insertion or upsert strategy.
+>
+> Preserve existing user edits to seeded records
+> where practical.
+>
+> Keep all fictional data internally consistent.
+>
+> Ensure that:
+>
+> - All relationships are valid.
+> - Delivery quantities never exceed commitments.
+> - Delivery dates are valid.
+> - Draft and future agreements do not contain
+>   inconsistent actual delivery records.
+> - Historical and current agreements support
+>   meaningful dashboard visualizations.
+>
+> Do not automatically reset or reseed the database
+> when containers restart.
+>
+> If a destructive demo-reset command is useful,
+> keep it separate from normal startup and seeding,
+> and clearly document its destructive behavior.
+>
+> Use entirely synthetic data, fictional sponsor
+> names, and reserved example domains.
+>
+> Do not import any data from previous projects.
+>
+> 7. DATABASE INTEGRITY
+>
+> Keep the four-model relational structure.
+>
+> Use Prisma migrations to create the schema.
+>
+> In addition to Zod validation, add appropriate
+> PostgreSQL CHECK constraints through the migration
+> for simple database-level invariants, including:
+>
+> - Non-negative agreement amounts
+> - Positive committed quantities
+> - Positive delivered quantities
+> - Valid agreement date ordering
+>
+> Use Decimal for monetary values.
+>
+> Avoid floating-point arithmetic for financial
+> calculations.
+>
+> Retain the transaction and row-lock strategy for
+> preventing over-delivery.
+>
+> Ensure that all relevant mutation paths use
+> consistent concurrency protection, including:
+>
+> - Creating fulfillment records
+> - Editing fulfillment records
+> - Deleting fulfillment records
+> - Changing committed benefit quantities
+>
+> Prefer keeping the parent benefit relationship
+> immutable when editing an existing delivery record,
+> unless there is a strong reason to support moving
+> deliveries between benefits.
+>
+> 8. API AND ARCHITECTURE
+>
+> Retain the shared service layer and REST API design.
+>
+> Core browser-based CRUD operations and dashboard
+> filtering should demonstrate a clear API-backed
+> data flow.
+>
+> React UI
+>   -> REST API
+>   -> Validation and Business Logic
+>   -> Prisma
+>   -> PostgreSQL
+>
+> Server Components may reuse server-side services
+> where appropriate.
+>
+> Keep database access and Prisma imports on the
+> server only.
+>
+> The final architecture diagram must accurately
+> represent the implemented data flow.
+>
+> Keep the architecture simple enough to explain
+> during a short technical walkthrough.
+>
+> 9. DOCKER AND DEPENDENCIES
+>
+> Before selecting exact dependency versions,
+> verify compatibility and known security concerns.
+>
+> Use compatible stable versions of Next.js, React,
+> TypeScript, Prisma, PostgreSQL, Tailwind CSS,
+> Recharts, Zod, and the testing tools.
+>
+> Commit the package lockfile.
+>
+> Ensure that the Docker runtime includes everything
+> needed for Prisma Client, migration deployment,
+> and documented seed execution.
+>
+> Exclude real environment files, secrets, local
+> database artifacts, node_modules, .next, and Git
+> metadata from the Docker build context as appropriate.
+>
+> Keep safe example environment settings in
+> .env.example.
+>
+> Use internal Docker networking for PostgreSQL.
+>
+> Only expose a PostgreSQL host port if needed
+> for the documented development workflow.
+>
+> Verify port availability.
+>
+> Keep all SponsorHub Docker resources isolated
+> from my existing portfolio-website project.
+>
+> Never stop, modify, or delete unrelated containers,
+> images, databases, or volumes.
+>
+> 10. WINDOWS WORKING DIRECTORY
+>
+> Use this exact project directory:
+>
+> D:\SCU MSBA\2026 Fall\Ai\Viber\final\sponsorhub
+>
+> Verify the current working directory before
+> creating files.
+>
+> The path contains spaces.
+>
+> Quote absolute paths correctly and prefer
+> relative project paths.
+>
+> Do not create an additional nested sponsorhub
+> directory inside this project directory.
+>
+> Do not hardcode my machine-specific absolute path
+> into application code or committed configuration.
+>
+> 11. PRODUCT WALKTHROUGH
+>
+> Keep the finished product suitable for a strict
+> 10-minute recorded walkthrough.
+>
+> Target approximately 9 minutes, leaving a buffer
+> for startup and container operations.
+>
+> Keep the dashboard visually professional but
+> efficient to demonstrate.
+>
+> A single sponsor, one agreement, one committed
+> benefit, and a few delivery operations should
+> be sufficient to demonstrate both core workflows.
+>
+> Reserve sufficient walkthrough time for:
+>
+> - Architecture and ERD
+> - TypeScript implementation
+> - REST API and Prisma
+> - PostgreSQL verification
+> - Docker and named-volume persistence
+> - Migrations and seed data
+> - Actual development decisions and testing
+>
+> Do not require destructive reseeding during
+> the walkthrough.
+>
+> 12. DEVELOPMENT HISTORY
+>
+> Initialize PROMPT_LOG.md using UTF-8 encoding.
+>
+> Include the actual Phase 1 prompt, the design
+> review decisions, and this Phase 2 prompt.
+>
+> Preserve genuine development history and
+> testing evidence.
+>
+> Do not invent or reconstruct missing prompts
+> as if they were original messages.
+>
+> Clearly distinguish planned, implemented,
+> and verified functionality.
+
+These decisions are binding for all later phases. Highlights incorporated into
+the schema and seed during Phase 2:
+
+| Decision | Implementation effect |
+|---|---|
+| Restrictive deletion | `onDelete: Restrict` on all parent-child relations |
+| Agreement Start Year filter | Filters by year of `startDate` (implemented in Phase 5) |
+| Free-text industry | `Sponsor.industry` is a plain validated string |
+| Unit type enum | TICKET, SEAT, SESSION, PLACEMENT, POST, BOOTH, EVENT |
+| Delivery date rule | `deliveryDate` <= today (enforced in service layer, Phase 3) |
+| Non-destructive seed | Deterministic IDs + create-only upserts, no `deleteMany` |
+| CHECK constraints | Added to the initial migration SQL |
+| Immutable benefit relation | Fulfillment PATCH will not accept `benefitId` changes (Phase 3) |
+
+---
+
+## Phase 2 — Project Init, Docker, Prisma, Migrations, Seed Data (2026-12-12/13)
+
+### Original user prompt (key directives, verbatim)
+
+> PHASE 2 AUTHORIZATION
+>
+> You may now proceed with Phase 2 only.
+>
+> Phase 2 should include:
+>
+> - Verify the working directory and environment.
+> - Check Node.js, npm, Git, and Docker availability.
+> - Check the proposed application and database ports.
+> - Initialize the standalone Next.js TypeScript project.
+> - Configure Tailwind CSS and the required dependencies.
+> - Initialize Git locally.
+> - Create the four-model Prisma schema.
+> - Create and apply the initial database migration.
+> - Implement the non-destructive synthetic seed script.
+> - Create Dockerfile and Docker Compose configuration.
+> - Configure environment variables and safe examples.
+> - Configure .gitignore and .dockerignore.
+> - Initialize PROMPT_LOG.md.
+> - Create a minimal application landing page and
+>   health endpoint for startup verification.
+>
+> Perform actual verification of:
+>
+> 1. TypeScript project initialization.
+> 2. Dependency installation.
+> 3. Prisma schema validation.
+> 4. Migration deployment.
+> 5. Database connectivity.
+> 6. Synthetic seed record counts.
+> 7. Seed idempotency.
+> 8. Preservation of user-created records after reseeding.
+> 9. Docker application and database startup.
+> 10. Named-volume configuration.
+> 11. Application health endpoint.
+> 12. Windows path compatibility.
+> 13. Isolation from my existing portfolio project.
+>
+> If any verification fails, investigate and resolve
+> the issue before reporting completion.
+>
+> At the end of Phase 2, provide a concise report
+> containing:
+>
+> - Files created
+> - Exact dependency versions
+> - Final database schema
+> - Migration details
+> - Seed record counts
+> - Docker configuration and resource names
+> - Application URL
+> - Commands executed
+> - Actual verification results
+> - Any unresolved issues or design changes
+>
+> Do not claim that a test passed unless it was
+> actually executed successfully.
+>
+> Do not implement the complete business APIs,
+> dashboard, or CRUD user interface yet.
+>
+> Do not push anything to GitHub yet.
+>
+> Stop after Phase 2 and wait for my review
+> before proceeding to Phase 3.
+
+### Implementation log (actual commands and results)
+
+| # | Action | Result |
+|---|---|---|
+| 1 | Environment check: `node --version`, `npm --version`, `git --version`, `docker --version`, `docker compose version` | Node v26.13.0, npm 11.20.0, git 2.55.0.windows.3, Docker 29.9.3, Compose v5.7.0 |
+| 2 | Docker daemon check | Initially not running; started Docker Desktop; daemon confirmed (ServerVersion 29.9.3) |
+| 3 | Port availability: 3001, 5433 | Both free (no listening sockets found) |
+| 4 | Working directory check | `D:\SCU MSBA\2026 Fall\Ai\Viber\final\sponsorhub` existed and was empty; no nested directory created |
+| 5 | Existing Docker resource survey (isolation baseline) | Pre-existing: containers `portfolio-website-app-1`, `portfolio-website-db-1`; volumes `portfolio_appdata`, `portfolio_pgdata`; network `portfolio-website_default`. Never touched. |
+| 6 | Scaffold: `npx --yes create-next-app@15 . --ts --tailwind --eslint --app --src-dir --import-alias "@/*" --use-npm --turbopack --yes` | Next.js app created in project root (326 packages) |
+| 7 | Install: `npm i @prisma/client@^6 zod@^3`; `npm i -D prisma@^6 tsx@^4` | Prisma 6.19.3, Zod 3.25.76 (later upgraded to 4.6.7), tsx 4.23.16 |
+| 8 | Wrote `prisma/schema.prisma` (4 models, 4 enums, Restrict FKs, Decimal(12,2), @db.Date, indexes) | `npx prisma -v` OK; engines present |
+| 9 | Started DB: `docker compose up -d db` | `sponsorhub-db` running (postgres:17-alpine); volume `sponsorhub_pgdata` and network `sponsorhub_default` created |
+| 10 | `npx prisma migrate dev --create-only --name init`; appended 4 CHECK constraints to `migration.sql`; `npx prisma migrate dev` | Migration `20261213055908_init` applied; Prisma Client generated |
+| 11 | Verified CHECK constraints via psql | All 4 constraints present; `amount` = numeric, dates = date |
+| 12 | Wrote `prisma/seed.ts` (deterministic, non-destructive) | First run: 10/20/100/80 records — fulfillment count below target |
+| 13 | Adjusted fulfillment record-splitting logic twice; each adjustment followed by `npx prisma migrate reset --force` (the documented destructive reset command; used only while the database contained no user data) + reseed | Final: 10 sponsors / 20 agreements / 100 benefits / 155 fulfillments; rerun produced identical counts |
+| 14 | Seed consistency queries (`scripts/verify-seed.sql`) | 0 over-delivered benefits, 0 deliveries on DRAFT/CANCELLED agreements, 0 future delivery dates; agreement mix 4 DRAFT / 7 ACTIVE / 7 COMPLETED / 2 CANCELLED; fulfillment mix 48 Completed / 16 In Progress / 6 Not Started; 22 overdue benefits |
+| 15 | Preservation test (`scripts/preservation-test-setup.sql`): inserted `user-test-sponsor-01` + renamed seeded `sponsor-01`, ran `npm run db:seed`, re-queried | User-created sponsor survived the reseed (11 sponsors); user edit to seeded record preserved; fulfillment count unchanged. First attempt of the test INSERT failed due to a bug in the test SQL itself (omitted `updatedAt`); fixed the test script and re-ran successfully |
+| 16 | Cleanup of preservation-test records (`scripts/preservation-test-cleanup.sql`) | Test sponsor deleted; seeded name restored |
+| 17 | Wrote `src/lib/db.ts` (Prisma singleton), `src/app/api/health/route.ts`, minimal landing page `src/app/page.tsx`, updated `layout.tsx` metadata | `npm run lint` clean (after removing one unused helper); `npm run build` succeeded |
+| 18 | Security review: `npm audit` (7 findings) | Upgraded `zod` to 4.6.7 (fixes a high-severity advisory in the input-validation library); added npm `overrides` for `postcss@^8.5.35` (fixes advisories in the PostCSS copy bundled inside Next 15). Remaining 4 findings are dev-only `prisma` CLI dependency chains (`deepmerge-ts`, `effect`) whose only fix is the breaking Prisma 7 upgrade — accepted as a documented dev-only risk, revisit in Phase 6 |
+| 19 | `npx prisma generate` + `npx tsx scripts/count-check.ts` after dependency changes | Local Prisma Client works: 10/20/100/155 |
+| 20 | `docker compose up -d --build` | Image `sponsorhub-app` built (node:22-alpine; `npm ci`, `prisma generate`, `next build` inside image); `sponsorhub-app` started after `sponsorhub-db` reported healthy |
+| 21 | Health + page checks | `GET http://localhost:3001/api/health` returned `{"status":"ok","service":"sponsorhub","database":"connected",...}`; landing page returned HTTP 200 |
+| 22 | Persistence test: inserted `persistence-marker` sponsor, `docker compose down`, `docker compose up -d`, re-queried | Marker record and all seed data survived full container recreation via the `sponsorhub_pgdata` named volume; health endpoint OK after restart; marker then removed |
+| 23 | Git initialization | See verification matrix below |
+
+### Phase 2 verification matrix (actually executed)
+
+| # | Required verification | Method | Result |
+|---|---|---|---|
+| 1 | TypeScript project initialization | create-next-app scaffold + `npm run build` (type checking) | PASS |
+| 2 | Dependency installation | `npm install` runs (326 + 45 packages); `npm run lint`, `npm run build` | PASS |
+| 3 | Prisma schema validation | `npx prisma migrate dev` (validates schema), `npx prisma -v` | PASS |
+| 4 | Migration deployment | `npx prisma migrate dev` applied `20261213055908_init` incl. CHECK constraints | PASS |
+| 5 | Database connectivity | psql queries + health endpoint `database: connected` | PASS |
+| 6 | Synthetic seed record counts | `scripts/verify-seed.sql`: 10 sponsors / 20 agreements / 100 benefits / 155 fulfillments | PASS |
+| 7 | Seed idempotency | Seed executed 4+ times total; identical counts each rerun; no duplicates | PASS |
+| 8 | Preservation of user-created records after reseeding | Setup script + reseed + verification query + cleanup | PASS |
+| 9 | Docker app + DB startup | `docker compose up -d --build`; both containers Up; app starts after DB healthcheck | PASS |
+| 10 | Named-volume configuration | `docker volume ls` shows `sponsorhub_pgdata`; data survived `compose down`/`up` | PASS |
+| 11 | Application health endpoint | `GET /api/health` returned status ok / database connected (before and after restart) | PASS |
+| 12 | Windows path compatibility | All commands executed against the space-containing path with quoting; relative paths used inside the project | PASS |
+| 13 | Isolation from portfolio project | `docker ps` before/after: only `sponsorhub-*` resources added; `portfolio-website-*` containers remained Up/healthy and untouched | PASS |
+
+### Notes and open items for Phase 3
+
+- npm deprecation warning: `package.json#prisma` seed config is deprecated for
+  Prisma 7; acceptable while pinned to Prisma 6. Migrate to `prisma.config.ts`
+  if/when Prisma is upgraded.
+- `PROMPT_LOG.md` initially failed to generate in one shot due to a tooling
+  message-size limit; it was written in two parts (this file is complete).
+- Phase 3 must implement: Zod 4 schemas, service layer with transactional
+  `FOR UPDATE` locking on all fulfillment mutations and committed-unit changes,
+  restrictive-delete conflict handling (meaningful 409 errors), and the REST
+  API contract from the approved design. Recharts and Vitest installation are
+  deferred to Phases 3/5 where they are first used.
+
