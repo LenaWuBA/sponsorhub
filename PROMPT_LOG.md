@@ -1867,3 +1867,49 @@ repository, no push, no submission yet.
   data exists anywhere in the repository.
 - Normal database verified intact immediately before the commit:
   10/20/100/155.
+
+---
+
+## GitHub publication (2026-12-13)
+
+**Request:** The project owner approved the final release and GitHub
+publication: create the public repository `sponsorhub` under the `LenaWuBA`
+account (no initializer files), connect the local repository, push the main
+branch with its full history (no force-push, no history rewrite), and verify
+public accessibility, rendering, and that no private data is exposed.
+
+### Actions and results (all executed)
+
+- Working tree verified clean at the release commit before publication.
+- GitHub CLI installed (winget, GitHub.cli 2.106.1); the project owner
+  completed the OAuth device-flow login (account `LenaWuBA`, `repo` scope).
+- Public repository created without initializers:
+  https://github.com/LenaWuBA/sponsorhub — description: "A full-stack
+  sponsorship management and fulfillment analytics application built with
+  Next.js, TypeScript, Prisma, PostgreSQL, and Docker."
+- Publication event — commit author email: the approved release commit used
+  `ywu19@scu.edu` per the earlier instruction, but the push was rejected by
+  the account's "Block command line pushes that expose my email" setting.
+  Following the precedent of the portfolio-website repository (which uses the
+  GitHub noreply address) and with the owner's explicit approval, the local
+  tip commit was amended — same tree, same message, author
+  `Lena Wu <LenaWuBA@users.noreply.github.com>` — and pushed as the release
+  commit. Nothing was force-pushed; the remote received only this history.
+  (Note recorded for accuracy: the SHA therefore changed from the approved
+  report's `8cc0915…` to the published release commit `25c965a…`.)
+- Branch `master` renamed to `main` (branch rename only — no commit history
+  changed) and pushed; `main` is the default branch.
+- Verification (all against the live repository, unauthenticated where
+  stated):
+  - `refs/heads/main` on the remote equals the local HEAD
+    (`25c965a64aa435c424028a2dda8ffe102d3ca730`).
+  - Unauthenticated GitHub API: `visibility: public`, `private: false`,
+    `default_branch: main`, `license: MIT`.
+  - Raw files all HTTP 200 without authentication: README.md, LICENSE,
+    docs/architecture.md, docs/data-model.md, PROMPT_LOG.md.
+  - GitHub renders the README, shows the MIT license in the sidebar, and
+    renders both Mermaid diagrams (flowchart + erDiagram) via its mermaid
+    renderer.
+- Exposed-secrets check of the published tree: only `.env.example`
+  (placeholders) is present; no `.env`, no credentials, no dumps, no real
+  business data.
