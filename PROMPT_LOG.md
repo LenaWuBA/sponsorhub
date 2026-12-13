@@ -1150,7 +1150,7 @@ the schema and seed during Phase 2:
 | 20 | `docker compose up -d --build` | Image `sponsorhub-app` built (node:22-alpine; `npm ci`, `prisma generate`, `next build` inside image); `sponsorhub-app` started after `sponsorhub-db` reported healthy |
 | 21 | Health + page checks | `GET http://localhost:3001/api/health` returned `{"status":"ok","service":"sponsorhub","database":"connected",...}`; landing page returned HTTP 200 |
 | 22 | Persistence test: inserted `persistence-marker` sponsor, `docker compose down`, `docker compose up -d`, re-queried | Marker record and all seed data survived full container recreation via the `sponsorhub_pgdata` named volume; health endpoint OK after restart; marker then removed |
-| 23 | Git initialization | See verification matrix below |
+| 23 | Git initialization | Repo-local identity set as `SponsorHub Dev <sponsorhub-dev@users.noreply.github.com>` (per user choice); initial commit `16d0f9b` (32 files, includes lockfile, excludes `.env`); follow-up commit `557bd3f` adds `.gitattributes` |
 
 ### Phase 2 verification matrix (actually executed)
 
@@ -1183,3 +1183,123 @@ the schema and seed during Phase 2:
   API contract from the approved design. Recharts and Vitest installation are
   deferred to Phases 3/5 where they are first used.
 
+
+---
+
+## Phase 3 — Backend API, Services, Business Rules, Analytics, Testing (2026-12-13)
+
+### Original user prompt (key directives, verbatim)
+
+> PHASE 3 OBJECTIVE
+>
+> Implement the backend API, shared service layer,
+> server-side validation, transactional business
+> rules, relational queries, and dashboard analytics.
+>
+> Keep business logic separate from presentation
+> components so that it can be tested independently
+> and reused by the frontend.
+>
+> [... Sections 1-14 as received: shared backend architecture; sponsor API;
+> agreement API; benefit API; fulfillment API; transactional business rules;
+> shared derived metrics; dashboard API; sponsor profile and agreement details;
+> synthetic data verification; automated testing (areas A-F); Docker and
+> environment verification; development history; phase 3 completion report.]
+>
+> PHASE BOUNDARY
+>
+> Implement Phase 3 only.
+>
+> Do not build the complete frontend pages,
+> forms, charts, or dashboard user interface yet.
+>
+> Do not publish the repository to GitHub yet.
+>
+> Do not destructively reset the normal database.
+>
+> Stop after Phase 3 and wait for my review
+> before proceeding to Phase 4.
+
+### Implementation decisions
+
+- **Architecture:** thin route handlers -> shared services (`src/lib/services/*`)
+  -> Prisma. Zod schemas centralized in `src/lib/validation.ts`. Consistent
+  error contract via `src/lib/api.ts` (`ApiError`, `handleApiError`,
+  `parseJsonBody`); Prisma errors mapped (P2002 -> 409, P2003 -> 409,
+  P2025 -> 404); unexpected errors logged server-side only, never exposed.
+- **Metrics:** pure functions in `src/lib/metrics.ts` (delivered, remaining,
+  rate with null = N/A, statuses, overdue, effective, expiring, UTC-day date
+  handling). Reused by every service; no stored redundant columns.
+- **Concurrency:** every fulfillment create/update/delete and every committed-
+  units change runs in an interactive transaction that first locks the benefit
+  row via parameterized `SELECT ... FOR UPDATE`, then aggregates and validates.
+- **Immutable parents:** `benefitId` on fulfillment and `agreementId` on
+  benefit are intentionally absent from PATCH schemas.
+- **Documented date rule:** benefit due dates must fall within the parent
+  agreement period on create/edit; agreement dates may be edited afterwards
+  (existing records are not invalidated, matching the "no unnecessary
+  restrictions" directive).
+- **Deliveries on completed agreements** remain correctable (edit/delete) by
+  design; creation is blocked only for DRAFT/CANCELLED agreements.
+- **Dashboard:** single filter rule (sponsor + Agreement Start Year);
+  confirmed = ACTIVE or COMPLETED; KPIs, 4 charts (2nd by benefit category),
+  action-required (overdue + 60-day expiring), N/A rate as null, quantity-based
+  labeling in the response `meta.note`.
+- **Seed guard (sec. 10):** reruns check each candidate fulfillment against
+  the CURRENT benefit commitment and agreement status; conflicting records are
+  skipped with a report instead of overwriting user modifications. The PRNG
+  date draw happens unconditionally per candidate so the plan is independent
+  of database state (a state-dependence bug was found and fixed; see errors
+  below). Distributions and integrity verified via `scripts/dataset-report.sql`.
+- **Tests:** Vitest 3.2.7 against the ISOLATED `sponsorhub_test` database
+  (host port 5433), migrations applied by `tests/global-setup.ts`, truncated
+  per test by `tests/setup.ts` with a hard guard that refuses to run against
+  anything but `sponsorhub_test`. Run with `npm test`.
+
+### Errors encountered and fixed (genuine)
+
+1. Zod 4 optional-wrapper order made optional fields reject undefined
+   -> moved `.optional()` inside `z.preprocess`.
+2. Vitest global setup required a default export -> refactored.
+3. Parallel test files truncated each other's data -> `fileParallelism: false`.
+4. `Prisma.Decimal` addition used `+` -> replaced with `.add()`/Decimal APIs.
+5. Dashboard amount chart sorted by string -> sorts by Decimal now.
+6. Seed PRNG stream became database-state-dependent after the guard edit
+   (date draw after kept/skip checks) -> date draw moved before all skip
+   branches; fresh and rerun plans now both produce exactly 155 records
+   (verified on both databases).
+7. Windows PowerShell 5.1 lacks `-SkipHttpErrorCheck` for live smoke tests
+   -> used a try/catch response-reader helper.
+8. A transient Docker build RPC failure left the old image running -> explicit
+   `docker compose build` + `up -d`; re-verified.
+
+### Phase 3 verification results (actually executed)
+
+- `npx tsc --noEmit`: PASS (no errors).
+- `npm run lint`: PASS (0 problems).
+- `npm run build`: PASS.
+- `npm test`: PASS - 51/51 tests in 6 files
+  (crud 10, validation 15, fulfillment-rules 3, concurrency 5, dashboard 2,
+  integrity 13 - counts by test, including the 20-unit lifecycle, concurrent
+  over-delivery rejection, commitment-reduction races, dashboard fixtures with
+  hand-computed expectations, CHECK/FK/database-level integrity).
+- Seed guard test (test DB): deleted `fulfillment-001` + reduced
+  `benefit-001` commitment 9 -> 6, reseeded: record skipped with report,
+  delivered stayed 6 <= 6, no over-delivery. PASS.
+- Dataset report (real DB): 10/20/100/155; benefits: 70 on confirmed
+  agreements (48 COMPLETED / 16 IN_PROGRESS / 6 NOT_STARTED; 22 overdue) and
+  30 on DRAFT/CANCELLED (excluded from statuses by design); all integrity
+  checks zero. PASS.
+- Docker: image rebuilt, app + db healthy, `/api/health` OK, live API smoke
+  tests: sponsor 201, agreement 201, benefit 201, fulfillment 201, progress
+  10/20 = 0.5, over-delivery 409 with message, sponsor-with-agreement delete
+  409, cleanup deletes 200. Real DB restored to 10/20/100/155. PASS.
+- Isolation: portfolio-website containers remained untouched throughout.
+
+### Remaining limitations (for Phase 4+)
+
+- No HTTP-level integration tests yet (services tested directly); route
+  handlers are thin wrappers over the tested services.
+- Vitest run inside the app container is possible (dev deps included) but the
+  documented flow runs tests from the host; will be revisited in Phase 6
+  clean-environment validation.

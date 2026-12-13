@@ -247,7 +247,14 @@ async function main() {
   //      - ACTIVE current agreements: mix of not-started / partial / complete.
   //      - Sum of records never exceeds committedUnits.
   //      - Delivery dates within [agreement.startDate, TODAY].
+  //    Re-creation guard: because seeding is non-destructive, users may have
+  //    edited seeded benefits (e.g. reduced commitments) or deleted delivery
+  //    records. Each record is checked against the CURRENT database state and
+  //    skipped (with a report) when re-creating it would conflict with user
+  //    modifications or create inconsistent business records.
   let fulfillmentCounter = 0;
+  let keptFulfillments = 0;
+  let skippedFulfillments = 0;
   const recordFulfillments = async (
     benefitId: string,
     totalUnits: number,
@@ -255,6 +262,7 @@ async function main() {
     windowEnd: Date
   ): Promise<number> => {
     if (totalUnits <= 0) return 0;
+
     const recordCount =
       totalUnits >= 30
         ? 6
@@ -273,7 +281,14 @@ async function main() {
     for (let r = 0; r < recordCount; r++) {
       const units = base + (r < remainder ? 1 : 0);
       if (units <= 0) continue;
+
+      fulfillmentCounter++;
+      const id = `fulfillment-${String(fulfillmentCounter).padStart(3, "0")}`;
+
       // Deterministic date inside [windowStart, windowEnd] (both UTC dates).
+      // IMPORTANT: this draw happens unconditionally for every candidate so
+      // the PRNG stream position depends only on the plan, never on database
+      // state — keeping the generated plan identical across reruns.
       const spanDays = Math.max(
         1,
         Math.floor((windowEnd.getTime() - windowStart.getTime()) / 86400000)
@@ -281,8 +296,53 @@ async function main() {
       const offset = Math.min(spanDays, intBetween(1, spanDays));
       const deliveryDate = new Date(windowStart.getTime() + offset * 86400000);
       const finalDate = deliveryDate > TODAY ? TODAY : deliveryDate;
-      fulfillmentCounter++;
-      const id = `fulfillment-${String(fulfillmentCounter).padStart(3, "0")}`;
+
+      // Record already present: leave it untouched (preserves user edits/deletions).
+      const existingRecord = await prisma.fulfillment.findUnique({ where: { id } });
+      if (existingRecord) {
+        keptFulfillments++;
+        continue;
+      }
+
+      // Guard for NEW records only: inspect the CURRENT state of the benefit
+      // and its agreement; skip (with a report) when re-creating would
+      // conflict with user modifications.
+      const current = await prisma.benefit.findUnique({
+        where: { id: benefitId },
+        select: {
+          committedUnits: true,
+          agreement: { select: { status: true, startDate: true } },
+        },
+      });
+      if (!current) {
+        console.warn(`  skipped fulfillment for ${benefitId}: benefit no longer exists`);
+        skippedFulfillments++;
+        continue;
+      }
+      if (
+        current.agreement.status === "DRAFT" ||
+        current.agreement.status === "CANCELLED" ||
+        current.agreement.startDate > TODAY
+      ) {
+        console.warn(
+          `  skipped fulfillment for ${benefitId}: agreement is now ${current.agreement.status} or has not started`
+        );
+        skippedFulfillments++;
+        continue;
+      }
+      const existing = await prisma.fulfillment.aggregate({
+        where: { benefitId },
+        _sum: { deliveredUnits: true },
+      });
+      const alreadyDelivered = existing._sum.deliveredUnits ?? 0;
+      if (alreadyDelivered + units > current.committedUnits) {
+        console.warn(
+          `  skipped fulfillment for ${benefitId}: would exceed the current commitment (${current.committedUnits}) with ${alreadyDelivered} unit(s) already delivered`
+        );
+        skippedFulfillments++;
+        continue;
+      }
+
       await prisma.fulfillment.upsert({
         where: { id },
         update: {},
@@ -334,7 +394,14 @@ async function main() {
     }
   }
 
-  console.log(`Fulfillment records ensured: ${fulfillmentCounter}`);
+  console.log(
+    `Fulfillment records ensured: ${keptFulfillments} kept, ${fulfillmentCounter - keptFulfillments} available in plan (${fulfillmentCounter} ids covered).`
+  );
+  if (skippedFulfillments > 0) {
+    console.warn(
+      `${skippedFulfillments} synthetic fulfillment record(s) skipped to avoid conflicting with user-modified data (preserved as-is).`
+    );
+  }
   console.log(`Seed completed at ${nowStamp.toISOString()} (TODAY=${iso(TODAY)}).`);
   console.log("Note: reruns skip existing records and never delete data.");
 }
