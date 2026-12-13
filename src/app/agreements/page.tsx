@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { listAgreements } from "@/lib/services/agreements";
+import { listAgreements, listAgreementStartYears } from "@/lib/services/agreements";
 import { listSponsors } from "@/lib/services/sponsors";
 import { AgreementFilters } from "@/components/agreements/AgreementFilters";
 import { AgreementRowActions } from "@/components/agreements/AgreementRowActions";
@@ -32,10 +32,11 @@ export default async function AgreementsPage({
     ...(sp.level ? { level: sp.level as "PLATINUM" | "GOLD" | "SILVER" | "BRONZE" } : {}),
   };
 
-  const [agreements, sponsors] = await Promise.all([listAgreements(filters), listSponsors({})]);
-  const years = [...new Set(
-    (await listAgreements({})).map((a) => Number(a.startDate.slice(0, 4)))
-  )].sort((a, b) => b - a);
+  const [agreements, sponsors, years] = await Promise.all([
+    listAgreements(filters),
+    listSponsors({}),
+    listAgreementStartYears(),
+  ]);
 
   return (
     <div>

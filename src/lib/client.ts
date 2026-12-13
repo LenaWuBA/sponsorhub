@@ -19,7 +19,7 @@ export class ClientApiError extends Error {
 
 export async function apiFetch<T = unknown>(
   path: string,
-  options?: { method?: string; body?: unknown }
+  options?: { method?: string; body?: unknown; signal?: AbortSignal }
 ): Promise<T> {
   let response: Response;
   try {
@@ -28,8 +28,10 @@ export async function apiFetch<T = unknown>(
       headers: options?.body ? { "Content-Type": "application/json" } : undefined,
       body: options?.body !== undefined ? JSON.stringify(options.body) : undefined,
       cache: "no-store",
+      signal: options?.signal,
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
     throw new ClientApiError(0, "Cannot reach the server. Check your connection and try again.");
   }
 

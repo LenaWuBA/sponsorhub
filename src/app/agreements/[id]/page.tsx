@@ -2,7 +2,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getAgreementDetail } from "@/lib/services/agreements";
 import { BenefitModalLauncher } from "@/components/benefits/BenefitModalLauncher";
-import { BenefitModal } from "@/components/benefits/BenefitModal";
 import { BenefitRowActions } from "@/components/benefits/BenefitRowActions";
 import { DeliveryRowActions } from "@/components/fulfillment/DeliveryModals";
 import { RecordDeliveryButton } from "@/components/fulfillment/RecordDeliveryButton";

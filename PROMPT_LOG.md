@@ -1429,3 +1429,163 @@ the schema and seed during Phase 2:
 - The one-off transient test-run flake (see above) deserves a
   re-check during Phase 6 clean-environment validation.
 - No HTTP-level integration tests (Phase 3 note still applies).
+
+---
+
+## Phase 4+5 refinement — Focused Performance Review & Optimization (2026-12-13)
+
+### Original user prompt (key directives, as received)
+
+> Before proceeding to Phase 6, perform a focused performance review
+> and optimization of the application, especially the dashboard.
+>
+> [Sections as received: 1. performance diagnosis (measure first,
+> identify actual bottlenecks); 2. dashboard filter optimization
+> (stable shell, refresh only affected content, no duplicate
+> requests, stale-response protection, URL state preserved, rapid
+> change handling); 3. backend query optimization (no N+1, fewer
+> round trips, single field selects, concurrent queries, DB
+> aggregation, verify indexes; no Redis/external caches); 4. frontend
+> rendering optimization (Recharts animation, layout stability, no
+> loading flashes, lightweight indicators); 5. data freshness and
+> correctness (metric definitions, no hardcoded metrics, no stale
+> caches); 6. brief review of other pages; 7. targets: warm dashboard
+> API < 200 ms, filter update < 500 ms, Clear Filters < 500 ms,
+> navigation < 1 s; 8. verification before/after, tests, build,
+> Docker, preserve records; 9. completion report, PROMPT_LOG,
+> commit locally, no push, stop for review.]
+
+### Diagnosis: identified root causes (measured, not assumed)
+
+Baseline measurements (warm, Docker, shared dev machine; curl timing):
+
+- Dashboard API (8 runs): median ~45 ms, slowest ~74 ms, first cold
+  call ~460-810 ms (Prisma engine warmup). Already under the 200 ms
+  target - the API was NOT the bottleneck.
+- Dashboard HTML page (server render per filter change): median
+  ~150 ms, slowest ~194 ms per filter navigation.
+- Static query count of `getDashboard`: 11 queries per request,
+  executed in 3 sequential batches, plus 2 extra full-list queries
+  (listSponsors + listAgreements) on every page render just for
+  filter options -> 13 queries per filtered dashboard render.
+- No N+1 patterns found in any service (all list/detail/profile
+  services already batch via Promise.all + groupBy/aggregate).
+
+Actual bottlenecks behind the perceived slowness:
+
+1. Filter changes used `router.push` -> full server re-render of the
+   dashboard page; the app-level `loading.tsx` flashed and the whole
+   content tree (including charts) unmounted/remounted.
+2. Recharts default entry/update animations (~1.5 s) replayed on
+   every remount -> the dominant perceived delay.
+3. Filter options were refetched (2 queries) on every dashboard
+   render although they never change with the filter selection.
+4. Dashboard service round trips: 3 sequential batches where 1
+   suffices; 3 queries were redundant (count derivable from groupBy,
+   amount aggregate derivable from group sums, overdue list
+   re-derivable from the already-fetched benefit rows).
+
+### Changes
+
+Backend (`src/lib/services/dashboard.ts`):
+
+- 11 queries / 3 batches -> 8 queries / 1 concurrent `Promise.all`
+  batch (single DB round trip):
+  - Active Agreements count derived by summing the per-sponsor
+    groupBy counts (same `effectiveWhere` -> identical semantics).
+  - Committed amount derived from the per-sponsor amount group sums
+    with exact `Prisma.Decimal` addition (equivalent to DB SUM over
+    DECIMAL(12,2)).
+  - Overdue benefits now filtered in memory from the same benefit
+    rows used by charts (select extended with name/dueDate/agreement
+    info); the dedicated overdue query was removed.
+- Metric definitions, confirmed-agreement rules, year-window logic,
+  overdue/expiry rules all unchanged (covered by the dashboard test
+  fixtures).
+
+Agreements service (`src/lib/services/agreements.ts`):
+
+- New `listAgreementStartYears()` (single-column select) replaces
+  duplicate full-list fetches that were only used to compute the
+  year filter options (dashboard + agreements pages).
+
+Frontend:
+
+- New `src/components/dashboard/DashboardView.tsx` (client): owns
+  dashboard data state. Filter changes fetch `/api/dashboard`
+  directly; sidebar, header, and filter controls never unmount.
+  - Stale-response protection: `AbortController` aborts any
+    in-flight request and a monotonic sequence id discards
+    superseded responses; rapid filter changes can never let an
+    older response overwrite newer results.
+  - URL state preserved via `history.replaceState` (shareable URLs,
+    no server round trip).
+  - While fetching: previous data stays visible (dimmed 60%) with a
+    lightweight aria-live "Updating" indicator; no full-page loading
+    flash; stale results never present as final.
+- `src/lib/client.ts`: `apiFetch` now supports `signal` and
+  rethrows `AbortError` (so cancellation is silent).
+- All four chart components: `isAnimationActive={false}` (Recharts
+  entry/update animations disabled); fixed 280 px chart heights
+  already prevent layout shifts.
+- `src/app/page.tsx` is now a thin server wrapper that fetches the
+  initial dashboard + filter options once and renders
+  `DashboardView`.
+- Deleted now-unused `src/components/DashboardFilters.tsx`.
+- Agreements page: removed the duplicate full `listAgreements({})`
+  call (years now come from `listAgreementStartYears()`).
+
+No caching of any kind was added; every dashboard request recomputes
+from business tables, so metrics stay current after mutations (fresh
+data verified live, below).
+
+### Before/after measurements (same machine, warm, comparable)
+
+- Dashboard API warm: median ~45 ms (before) -> median ~45 ms
+  (after; min 37 ms, slowest 75 ms over 15 runs). Unchanged, and
+  within the 200 ms target both before and after - confirming the
+  API was not the bottleneck.
+- Dashboard HTML server render: median ~150 ms -> ~112 ms (one
+  batched query set; 13 -> 11 queries per render).
+- Sponsor-filter API: ~34-60 ms; year-filter API: ~36-65 ms;
+  combined filters: ~35-55 ms; empty-result filters: ~36-49 ms;
+  Clear Filters API: ~36-40 ms - all comfortably under targets.
+- /agreements page: ~109-127 ms -> ~80-127 ms (duplicate full-list
+  query removed). /fulfillment: ~243-500 ms (heaviest page, bounded
+  by scope batch queries; under the 1 s target).
+- Filter-update user path (browser): now = one ~40-100 ms API fetch
+  + client-side state update with animations disabled. Browser
+  rendering time could not be measured (no browser automation), so
+  the < 500 ms filter-update and < 1 s navigation targets are
+  reported as network+API verified, browser-render verified by
+  inspection only.
+
+### Verification results (actually executed)
+
+- `npm test`: PASS - 51/51 in 6 files (dashboard fixture tests
+  assert hand-computed KPI/chart/action values, confirming the
+  single-batch rewrite is semantically identical).
+- `npx tsc --noEmit`, `npm run lint`, `npm run build`: PASS.
+- Docker: image rebuilt, app + db healthy; all main pages 200 with
+  expected content (dashboard KPI markup, sponsors, agreements,
+  agreement detail, fulfillment).
+- Metric correctness live: KPIs identical to the Phase 3 baseline
+  (6 sponsors / 6 agreements / $353,500.00 / 447 / 335 / 0.7494).
+- Freshness after mutations (live): created a delivery -> dashboard
+  deliveredUnits 335 -> 336 and rate 0.7494 -> 0.7517 on the next
+  request; deleted it -> back to 335 / 0.7494; fulfillment count
+  restored to 155. No stale caching.
+- Records preserved: dataset still 10/20/100/155.
+
+### Remaining limitations
+
+- Browser-side rendering time, chart update smoothness, and rapid
+  filter-change behavior in a real browser could not be measured
+  (no browser automation); the abort/sequence stale-response logic
+  is unit-inspectable but should get one manual sanity pass.
+- /fulfillment is the heaviest page (~0.25-0.5 s SSR) because it
+  batches benefits for the whole filtered agreement scope; fine at
+  this dataset size, would warrant pagination first if data grows.
+- Recharts still re-renders on data change (necessary); with
+  animations off the update is synchronous and dimensions are
+  stable.

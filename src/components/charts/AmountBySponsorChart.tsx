@@ -38,7 +38,7 @@ export function AmountBySponsorChart({ data }: { data: ChartRow[] }) {
           formatter={(value) => [formatCurrency(Number(value)), "Committed amount"]}
           cursor={{ fill: "rgba(37, 99, 235, 0.06)" }}
         />
-        <Bar dataKey="amount" fill="#1d4ed8" radius={[3, 3, 0, 0]} maxBarSize={48} />
+        <Bar dataKey="amount" fill="#1d4ed8" radius={[3, 3, 0, 0]} maxBarSize={48} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
   );

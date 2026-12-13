@@ -114,57 +114,57 @@ export async function getDashboard(filters: DashboardFilters): Promise<Dashboard
   const today = todayUtc();
   const confirmed = confirmedWhere(filters);
 
-  /* ------------------------------ KPI queries ----------------------------- */
+  /* ----------------------------------------------------------------------- */
+  /* Single concurrent query batch: every query below is independent, so all  */
+  /* run in one round trip. Derived values that previously required their own */
+  /* queries are computed from these results:                                 */
+  /*  - activeAgreements = sum of per-sponsor counts (same effectiveWhere)    */
+  /*  - committed amount  = sum of per-sponsor amount groups (Decimal-exact)  */
+  /*  - overdue benefits  = filtered subset of the fetched benefit rows       */
+  /* ----------------------------------------------------------------------- */
 
   const effectiveWhere: Prisma.AgreementWhereInput = {
     ...confirmed,
     status: "ACTIVE",
     endDate: { gte: today },
+    startDate: { lte: today, ...(filters.year ? { gte: new Date(Date.UTC(filters.year, 0, 1)), lt: new Date(Date.UTC(filters.year + 1, 0, 1)) } : {}) },
   };
-  if (filters.year) {
-    effectiveWhere.startDate = {
-      gte: new Date(Date.UTC(filters.year, 0, 1)),
-      lt: new Date(Date.UTC(filters.year + 1, 0, 1)),
-      lte: today,
-    };
-  } else {
-    effectiveWhere.startDate = { lte: today };
-  }
 
-  const [activeAgreements, activeSponsorGroups, amountAgg, committedAgg, deliveredAgg] =
-    await Promise.all([
-      prisma.agreement.count({ where: effectiveWhere }),
-      prisma.agreement.groupBy({
-        by: ["sponsorId"],
-        where: effectiveWhere,
-        _count: { _all: true },
-      }),
-      prisma.agreement.aggregate({ where: confirmed, _sum: { amount: true } }),
-      prisma.benefit.aggregate({
-        where: { agreement: confirmed },
-        _sum: { committedUnits: true },
-      }),
-      prisma.fulfillment.aggregate({
-        where: { benefit: { agreement: confirmed } },
-        _sum: { deliveredUnits: true },
-      }),
-    ]);
-
-  const committedUnits = committedAgg._sum.committedUnits ?? 0;
-  const deliveredUnits = deliveredAgg._sum.deliveredUnits ?? 0;
-
-  /* --------------------------- chart 2/3/4 inputs ------------------------- */
-
-  const [benefits, fulfillments, sponsorRows] = await Promise.all([
+  const [
+    activeSponsorGroups,
+    committedAgg,
+    deliveredAgg,
+    benefits,
+    fulfillments,
+    sponsorRows,
+    amountGroups,
+    expiring,
+  ] = await Promise.all([
+    prisma.agreement.groupBy({
+      by: ["sponsorId"],
+      where: effectiveWhere,
+      _count: { _all: true },
+    }),
+    prisma.benefit.aggregate({
+      where: { agreement: confirmed },
+      _sum: { committedUnits: true },
+    }),
+    prisma.fulfillment.aggregate({
+      where: { benefit: { agreement: confirmed } },
+      _sum: { deliveredUnits: true },
+    }),
     prisma.benefit.findMany({
       where: { agreement: confirmed },
       select: {
         id: true,
+        name: true,
         category: true,
         committedUnits: true,
         dueDate: true,
         agreementId: true,
-        agreement: { select: { sponsorId: true } },
+        agreement: {
+          select: { id: true, title: true, sponsorId: true, sponsor: { select: { name: true } } },
+        },
       },
     }),
     prisma.fulfillment.findMany({
@@ -175,7 +175,37 @@ export async function getDashboard(filters: DashboardFilters): Promise<Dashboard
       select: { id: true, name: true },
       ...(filters.sponsorId ? { where: { id: filters.sponsorId } } : {}),
     }),
+    prisma.agreement.groupBy({
+      by: ["sponsorId"],
+      where: confirmed,
+      _sum: { amount: true },
+    }),
+    prisma.agreement.findMany({
+      where: {
+        ...confirmed,
+        status: "ACTIVE",
+        endDate: {
+          gte: today,
+          lte: new Date(today.getTime() + EXPIRING_SOON_WINDOW_DAYS * 86_400_000),
+        },
+      },
+      select: {
+        id: true,
+        title: true,
+        endDate: true,
+        sponsorId: true,
+        sponsor: { select: { name: true } },
+      },
+    }),
   ]);
+
+  const activeAgreements = activeSponsorGroups.reduce((sum, g) => sum + g._count._all, 0);
+  const committedUnits = committedAgg._sum.committedUnits ?? 0;
+  const deliveredUnits = deliveredAgg._sum.deliveredUnits ?? 0;
+  const committedAmount = amountGroups.reduce(
+    (acc, g) => acc.add(g._sum.amount ?? new Prisma.Decimal(0)),
+    new Prisma.Decimal(0)
+  );
 
   const deliveredSums = sumDeliveredByBenefit(fulfillments);
   const sponsorNames = new Map(sponsorRows.map((s) => [s.id, s.name]));
@@ -205,11 +235,6 @@ export async function getDashboard(filters: DashboardFilters): Promise<Dashboard
 
   /* -------------------------------- charts -------------------------------- */
 
-  const amountGroups = await prisma.agreement.groupBy({
-    by: ["sponsorId"],
-    where: confirmed,
-    _sum: { amount: true },
-  });
   const amountBySponsor = amountGroups
     .map((g) => ({
       sponsorId: g.sponsorId,
@@ -250,21 +275,15 @@ export async function getDashboard(filters: DashboardFilters): Promise<Dashboard
 
   /* ----------------------------- action required -------------------------- */
 
-  const overdueCandidates = await prisma.benefit.findMany({
-    where: { agreement: confirmed, dueDate: { lt: today } },
-    select: {
-      id: true,
-      name: true,
-      committedUnits: true,
-      dueDate: true,
-      agreement: {
-        select: { id: true, title: true, sponsorId: true, sponsor: { select: { name: true } } },
-      },
-    },
-  });
-
-  const overdueBenefits = overdueCandidates
-    .filter((b) => (deliveredSums.get(b.id) ?? 0) < b.committedUnits)
+  // Overdue = subset of the already-fetched benefit rows: due before today
+  // with delivered units below the commitment (same rule as before, no
+  // dedicated query).
+  const overdueBenefits = benefits
+    .filter(
+      (b) =>
+        b.dueDate.getTime() < today.getTime() &&
+        (deliveredSums.get(b.id) ?? 0) < b.committedUnits
+    )
     .map((b) => {
       const delivered = deliveredSums.get(b.id) ?? 0;
       return {
@@ -282,24 +301,6 @@ export async function getDashboard(filters: DashboardFilters): Promise<Dashboard
       };
     })
     .sort((a, b) => b.daysOverdue - a.daysOverdue);
-
-  const expiring = await prisma.agreement.findMany({
-    where: {
-      ...confirmed,
-      status: "ACTIVE",
-      endDate: {
-        gte: today,
-        lte: new Date(today.getTime() + EXPIRING_SOON_WINDOW_DAYS * 86_400_000),
-      },
-    },
-    select: {
-      id: true,
-      title: true,
-      endDate: true,
-      sponsorId: true,
-      sponsor: { select: { name: true } },
-    },
-  });
 
   const expiringAgreements = expiring
     .map((a) => ({
@@ -320,7 +321,7 @@ export async function getDashboard(filters: DashboardFilters): Promise<Dashboard
     kpis: {
       activeSponsors: activeSponsorGroups.length,
       activeAgreements,
-      committedSponsorshipAmount: (amountAgg._sum.amount ?? new Prisma.Decimal(0)).toFixed(2),
+      committedSponsorshipAmount: committedAmount.toFixed(2),
       committedBenefitUnits: committedUnits,
       deliveredBenefitUnits: deliveredUnits,
       overallFulfillmentRate: calcFulfillmentRate(deliveredUnits, committedUnits),

@@ -35,6 +35,7 @@ export function StatusDonutChart({ data }: { data: StatusSlice[] }) {
           outerRadius={95}
           paddingAngle={2}
           stroke="#fff"
+          isAnimationActive={false}
         >
           {rows.map((row) => (
             <Cell key={row.status} fill={row.color} />

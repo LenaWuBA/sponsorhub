@@ -39,8 +39,8 @@ export function CommittedVsDeliveredChart({ data }: { data: CategoryChartRow[] }
         <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#475569" }} />
         <Tooltip formatter={(value, name) => [formatQuantity(Number(value)), String(name)]} />
         <Legend wrapperStyle={{ fontSize: 12 }} />
-        <Bar name="Committed units" dataKey="committedUnits" fill="#94a3b8" radius={[3, 3, 0, 0]} maxBarSize={36} />
-        <Bar name="Delivered units" dataKey="deliveredUnits" fill="#16a34a" radius={[3, 3, 0, 0]} maxBarSize={36} />
+        <Bar name="Committed units" dataKey="committedUnits" fill="#94a3b8" radius={[3, 3, 0, 0]} maxBarSize={36} isAnimationActive={false} />
+        <Bar name="Delivered units" dataKey="deliveredUnits" fill="#16a34a" radius={[3, 3, 0, 0]} maxBarSize={36} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
   );

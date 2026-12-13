@@ -39,7 +39,7 @@ export function RateBySponsorChart({ data }: { data: RateRow[] }) {
           tick={{ fontSize: 11, fill: "#475569" }}
         />
         <Tooltip formatter={(value) => [formatPercent(Number(value)), "Fulfillment rate"]} />
-        <Bar dataKey="rate" fill="#2563eb" radius={[0, 3, 3, 0]} maxBarSize={18} />
+        <Bar dataKey="rate" fill="#2563eb" radius={[0, 3, 3, 0]} maxBarSize={18} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
   );

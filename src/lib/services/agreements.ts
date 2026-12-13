@@ -58,8 +58,7 @@ export async function listAgreements(filters: {
   year?: number;
   status?: "DRAFT" | "ACTIVE" | "COMPLETED" | "CANCELLED";
   level?: "PLATINUM" | "GOLD" | "SILVER" | "BRONZE";
-}): Promise<AgreementListItem[]> {
-  const where = buildListWhere(filters);
+}): Promise<AgreementListItem[]> {  const where = buildListWhere(filters);
   const [agreements, benefits, fulfillments, sponsors] = await Promise.all([
     prisma.agreement.findMany({ where, orderBy: { startDate: "desc" } }),
     prisma.benefit.findMany({ where: { agreement: where } }),
@@ -80,6 +79,14 @@ export async function listAgreements(filters: {
     ...s,
     sponsorName: sponsorNames.get(s.sponsorId) ?? "Unknown sponsor",
   }));
+}
+
+/** Distinct agreement start years, newest first. Lightweight (single column). */
+export async function listAgreementStartYears(): Promise<number[]> {
+  const rows = await prisma.agreement.findMany({
+    select: { startDate: true },
+  });
+  return [...new Set(rows.map((a) => a.startDate.getUTCFullYear()))].sort((a, b) => b - a);
 }
 
 export async function getAgreementDetail(id: string): Promise<AgreementDetail> {
