@@ -78,8 +78,8 @@ export function DeliveryEditModal({
         <div className="rounded-md bg-slate-50 p-3 text-xs text-slate-600">
           <p className="font-medium text-slate-900">{delivery.benefitName}</p>
           <p className="mt-1">
-            Committed: {formatQuantity(delivery.committedUnits)} 路 Delivered by other records:{" "}
-            {formatQuantity(deliveredByOthers)} 路 Maximum allowed for this record:{" "}
+            Committed: {formatQuantity(delivery.committedUnits)} · Delivered by other records:{" "}
+            {formatQuantity(deliveredByOthers)} · Maximum allowed for this record:{" "}
             <span className="font-semibold text-slate-900">{formatQuantity(maxForRecord)}</span>
           </p>
           <p className="mt-1 text-slate-400">The related benefit cannot be changed on an existing delivery record.</p>

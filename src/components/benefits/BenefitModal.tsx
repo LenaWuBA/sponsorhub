@@ -111,7 +111,7 @@ export function BenefitModal({
           >
             <Input name="committedUnits" type="number" min={1} step={1} defaultValue={benefit?.committedUnits ?? 1} required />
           </Field>
-          <Field label="Due date" required error={fieldErrors.dueDate} hint={`Within ${agreement.startDate} 鈥?${agreement.endDate}`}>
+          <Field label="Due date" required error={fieldErrors.dueDate} hint={`Within ${agreement.startDate} – ${agreement.endDate}`}>
             <Input name="dueDate" type="date" min={agreement.startDate} max={agreement.endDate} defaultValue={benefit?.dueDate} required />
           </Field>
         </div>

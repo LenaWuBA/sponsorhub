@@ -16,7 +16,7 @@ export interface DeliverableBenefit {
   deliveredUnits: number;
   remainingUnits: number;
   unitType: string;
-  /** Optional grouping label, e.g. "Sponsor 鈥?Agreement" (used on the Fulfillment page). */
+  /** Optional grouping label, e.g. "Sponsor → Agreement" (used on the Fulfillment page). */
   group?: string;
 }
 

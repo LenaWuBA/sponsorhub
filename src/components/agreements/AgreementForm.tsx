@@ -76,7 +76,8 @@ export function AgreementForm({
       <Field label="Sponsor" required error={fieldErrors.sponsorId}>
         <Select name="sponsorId" defaultValue={initial?.sponsorId ?? ""} required>
           <option value="" disabled>
-            Select a sponsor鈥?          </option>
+            Select a sponsor…
+          </option>
           {sponsors.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name}

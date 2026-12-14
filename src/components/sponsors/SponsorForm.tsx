@@ -78,7 +78,8 @@ export function SponsorForm({ initial }: { initial?: SponsorFormValues }) {
             href={`/agreements/new?sponsorId=${createdId}`}
             className="rounded-md bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800"
           >
-            Create Agreement for this Sponsor 鈫?          </a>
+            Create Agreement for this Sponsor →
+          </a>
           <a
             href={`/sponsors/${createdId}`}
             className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50"
