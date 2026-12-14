@@ -1913,3 +1913,48 @@ public accessibility, rendering, and that no private data is exposed.
 - Exposed-secrets check of the published tree: only `.env.example`
   (placeholders) is present; no `.env`, no credentials, no dumps, no real
   business data.
+
+## Bugfix release — hydration and client navigation (2026-12-14)
+
+**Request:** The project owner reported that the "Details" button on the
+Agreements page did nothing when clicked, and asked to identify and fix the
+root cause, verify related navigation and core workflows in a real browser,
+and — after explicit approval of the two fixes — finalize and publish the
+corrected version to https://github.com/LenaWuBA/sponsorhub (commit message
+`fix: repair hydration and client navigation failures`).
+
+### Root cause investigation (all executed)
+
+- **Hydration failure (deterministic).** `src/lib/data-version.ts` called
+  `useSyncExternalStore(subscribe, () => version)` without the required third
+  `getServerSnapshot` argument. Server rendering therefore threw "Missing
+  getServerSnapshot, which is required for server-rendered content", hydration
+  aborted (minified React error #419 in production), and the Next.js router
+  never became interactive — every client-side navigation on the list pages
+  (Details, Edit, sponsor name links, header buttons) was silently dropped.
+  Fix: pass `() => version` as the third argument.
+- **Intermittent navigation failure (flaky).** After the hydration fix, real-
+  mouse clicks still silently aborted in roughly 15–50% of attempts (the RSC
+  fetch completed but `history.pushState` never ran; no console errors).
+  Empirical bisection isolated the trigger to the root `src/app/loading.tsx`
+  Suspense fallback: with it, 16/20 automated clicks navigated; without it,
+  20/20. The interplay between the loading fallback, the client data-version
+  subscription, and slow dynamic server renders made some transitions abort
+  without any error. Fix: remove the root `loading.tsx` (navigation now keeps
+  the current page visible until the next page renders — a cosmetic-only
+  change).
+
+### Verification results (all executed)
+
+- Real-browser (Playwright + Chrome) against the running Docker app:
+  Details clicks 20/20 navigated, sponsor name links 10/10, Fulfillment →
+  Dashboard 5/5, the New Agreement form opens and the sponsor dropdown still
+  renders "Select a sponsor…" (encoding fix intact), all four pages returned
+  HTTP 200, health endpoint `database: connected`, and zero page/console
+  JavaScript errors.
+- Regression tests: `npm test` 6 files, 55/55 passed; `tsc --noEmit` clean;
+  `npm run lint` clean.
+- Database preserved throughout (no reset, no reseed): sponsors=10,
+  agreements=20, benefits=100, fulfillments=155. One stray delivery row
+  created accidentally by an earlier automation run was removed to restore
+  the pre-test state.

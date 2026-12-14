@@ -27,5 +27,5 @@ function subscribe(listener: () => void): () => void {
 
 /** Current data version. Starts at 0; increments on every business mutation. */
 export function useDataVersion(): number {
-  return useSyncExternalStore(subscribe, () => version);
+  return useSyncExternalStore(subscribe, () => version, () => version);
 }
